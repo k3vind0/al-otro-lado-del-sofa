@@ -1,0 +1,35 @@
+# Godot 4
+.godot/
+.import/
+*.translation
+export.cfg
+export_presets.cfg
+override.cfg
+android/
+.mono/
+data_*/
+mono_crash.*.json
+
+# Builds / exports
+build/
+builds/
+exports/
+
+# Blender backups
+*.blend1
+*.blend2
+*.blend@
+*.crash.txt
+*.bak
+
+# Local env / secrets
+.env
+.env.*
+
+# Logs / temp / OS
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
