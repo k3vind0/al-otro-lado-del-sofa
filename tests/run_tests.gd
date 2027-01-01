@@ -4,6 +4,7 @@ const SUITES: Array[String] = [
 	"res://tests/test_input_and_config.gd",
 	"res://tests/test_diorama_glb.gd",
 	"res://tests/test_cutout_visuals.gd",
+	"res://tests/test_light_zones.gd",
 ]
 
 
