@@ -84,8 +84,15 @@ func step_physics(delta: float, cmd: InputCommand) -> void:
 		_emote_cooldown = maxf(0.0, _emote_cooldown - delta)
 
 	if is_folded:
-		velocity = Vector3(0.0, 0.0, 0.0)
+		velocity.x = 0.0
+		velocity.z = 0.0
 		_check_fall_recovery()
+		if is_inside_tree() and not is_on_floor():
+			velocity.y = maxf(velocity.y - GameConstants.GRAVITY * 0.25 * delta, -3.5)
+			move_and_slide()
+			_check_fall_recovery()
+		else:
+			velocity.y = 0.0
 		return
 
 	if cmd.jump_pressed:
