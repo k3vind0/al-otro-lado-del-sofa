@@ -126,7 +126,8 @@ func activate_p2() -> bool:
 	if not players.is_empty() and is_instance_valid(players[0]):
 		var p1_safe := players[0].last_safe_position
 		if p1_safe.distance_to(_spawn_p2) > 4.0:
-			spawn = p1_safe + Vector3(0.65, 0.0, 0.0)
+			var offset_x := -0.65 if p1_safe.x > 4.8 else 0.65
+			spawn = p1_safe + Vector3(offset_x, 0.0, 0.0)
 	var p2 := PlayerController.new()
 	add_child(p2)
 	p2.setup(1, PlayerController.CharacterId.CLIP, LocalInputSource.new(1), spawn)
