@@ -2,6 +2,7 @@ extends SceneTree
 
 const SUITES: Array[String] = [
 	"res://tests/test_input_and_config.gd",
+	"res://tests/test_diorama_glb.gd",
 ]
 
 
