@@ -32,7 +32,11 @@ func _init() -> void:
 	add_child(cs)
 
 	rig = CutoutRig.new()
-	rig.configure(CutoutSpriteFactory.get_frames(&"pinza_shadow"), 0.017, 6.0)
+	rig.configure_world_height(
+		AssetManifest.get_enemy_frames("pinza", "shadow", &"pinza_shadow"),
+		GameConstants.ENEMY_WORLD_HEIGHT,
+		4.0
+	)
 	add_child(rig)
 
 
@@ -147,9 +151,12 @@ func receive_artisanal_hit(knockback_dir: Vector3) -> bool:
 		collision_layer = 0
 		velocity = Vector3.ZERO
 		_refresh_visuals()
+		AudioManager.play_sfx(&"enemy_calm", 0.05, -2.0)
 		if rig != null:
 			rig.trigger_squash(Vector3(0.84, 1.24, 1.0), 0.24)
 		calmed.emit(self)
+	else:
+		AudioManager.play_sfx(&"attack", 0.08, -3.0)
 	return true
 
 
@@ -160,6 +167,7 @@ func apply_flap_stun(duration: float = GameConstants.FLAP_STUN_DURATION) -> void
 	if state != State.LIT_STUNNED:
 		state = State.LIT_STUNNED
 		_refresh_visuals()
+		AudioManager.play_sfx(&"enemy_stun", 0.08, -3.0)
 	if rig != null:
 		rig.trigger_squash(Vector3(1.34, 0.66, 1.0), 0.20)
 
@@ -188,11 +196,11 @@ func _refresh_visuals() -> void:
 		return
 	match state:
 		State.SHADOW_AGGRO:
-			rig.set_frames(CutoutSpriteFactory.get_frames(&"pinza_shadow"))
-			rig.set_tint(Color(0.92, 0.90, 1.0, 1.0))
+			rig.configure_world_height(AssetManifest.get_enemy_frames("pinza", "shadow", &"pinza_shadow"), GameConstants.ENEMY_WORLD_HEIGHT, 4.0)
+			rig.set_tint(Color(0.94, 0.92, 1.0, 1.0))
 		State.LIT_STUNNED:
-			rig.set_frames(CutoutSpriteFactory.get_frames(&"pinza_stunned"))
+			rig.configure_world_height(AssetManifest.get_enemy_frames("pinza", "lit", &"pinza_stunned"), GameConstants.ENEMY_WORLD_HEIGHT, 4.0)
 			rig.set_tint(Palette.LAMP_YELLOW.lerp(Color.WHITE, 0.45))
 		State.CALMED:
-			rig.set_frames(CutoutSpriteFactory.get_frames(&"pinza_calmed"))
+			rig.configure_world_height(AssetManifest.get_enemy_frames("pinza", "calmed", &"pinza_calmed"), GameConstants.ENEMY_WORLD_HEIGHT * 0.92, 4.0)
 			rig.set_tint(Color.WHITE)

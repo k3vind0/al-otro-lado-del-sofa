@@ -26,10 +26,17 @@ func _init() -> void:
 	add_child(_glow_disc)
 
 	_decal = Sprite3D.new()
-	var frames := CutoutSpriteFactory.get_frames(&"sun_sticker")
-	if not frames.is_empty():
-		_decal.texture = frames[0]
-	_decal.pixel_size = 0.032
+	var tex := AssetManifest.get_ui_texture("sticker_sol")
+	if tex == null:
+		var frames := CutoutSpriteFactory.get_frames(&"sun_sticker")
+		if not frames.is_empty():
+			tex = frames[0]
+	if tex != null:
+		_decal.texture = tex
+		if tex.get_height() > 0:
+			_decal.pixel_size = 2.1 / float(tex.get_height())
+		else:
+			_decal.pixel_size = 0.032
 	_decal.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	_decal.position = Vector3(0.0, 0.035, 0.0)
 	_decal.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD

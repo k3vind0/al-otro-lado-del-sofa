@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/room/chapter_controller.gd" id="1"]
+
+[node name="Chapter3Cojines" type="Node3D"]
+script = ExtResource("1")
+chapter_id = 3
+bgm_key = &"explore"
+diorama_path = "res://assets/models/fuerte_cojines.glb"
+enemy_types = PackedStringArray("nota", "tinta", "boton", "pelusin")

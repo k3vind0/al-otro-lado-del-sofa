@@ -1,7 +1,7 @@
 class_name LightZone
 extends Area3D
 
-enum ZoneSource { LAMP, FLAP_OPENING, STICKER_SUN }
+enum ZoneSource { LAMP, FLAP_OPENING, STICKER_SUN, LUPA_BEAM }
 
 signal lit_state_changed(zone: LightZone, active: bool)
 
