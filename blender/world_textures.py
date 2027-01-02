@@ -197,9 +197,11 @@ def build_flagstone() -> None:
     albedo = mortar_col + (stone_col - mortar_col) * np.clip(inside * 1.15, 0.0, 1.0)[..., None]
     albedo = albedo * (1.0 - moss[..., None] * 0.78) + moss_col * (moss[..., None] * 0.78)
 
-    # Subtle damp puddles for cinematic torchlight reflections
-    puddles = np.clip((_fbm([(3, 0.7), (7, 0.3)], seed=113) - 0.58) * 3.0, 0.0, 1.0)
-    rough = np.clip(0.84 - inside * 0.16 + crack_dip * 0.14 - puddles * 0.44 + moss * 0.20 - grain * 0.10, 0.24, 0.96)
+    # Crisp wet reflective puddles contrasting matte stone (gorgeous Forward+ torch reflections!)
+    puddles = np.clip((_fbm([(3, 0.7), (7, 0.3)], seed=113) - 0.54) * 3.8, 0.0, 1.0)
+    rough = np.clip(0.88 - inside * 0.14 + crack_dip * 0.12 - puddles * 0.64 + moss * 0.18 - grain * 0.08, 0.14, 0.96)
+    # Darken wet puddle stones slightly for true PBR realism!
+    albedo *= (1.0 - puddles[..., None] * 0.28)
 
     _save_rgb("world_flagstone_albedo.png", albedo)
     _save_gray("world_flagstone_rough.png", rough)
@@ -453,6 +455,64 @@ def build_void_sigil() -> None:
     _save_rgb("world_portal_rune_emit.png", gate_emit)
 
 
+def build_carpet_and_banners() -> None:
+    """Ornate worn crimson sanctuary rug, tattered linen banners & carved gothic relief stone."""
+    coords = np.linspace(0.0, 1.0, SIZE, endpoint=False, dtype=np.float32)
+    u, v = np.meshgrid(coords, coords)
+    # Fine woven warp/weft fabric micro-bump
+    weave = (np.sin(u * math.tau * 96.0) * 0.5 + 0.5) * 0.5 + (np.sin(v * math.tau * 96.0) * 0.5 + 0.5) * 0.5
+    wear = _fbm([(5, 0.6), (14, 0.3), (32, 0.15)], seed=951)
+    # Ornate nested gold border framing the rug (0..1 UV mapped!)
+    dx = np.minimum(u, 1.0 - u)
+    dy = np.minimum(v, 1.0 - v)
+    edge = np.minimum(dx, dy)
+    border_outer = ((edge > 0.05) & (edge < 0.095)).astype(np.float32)
+    border_inner = ((edge > 0.12) & (edge < 0.142)).astype(np.float32)
+    # Repeating diamond filigree along center runner
+    du = np.abs(((u - 0.5) * 2.0))
+    dv = np.abs(((v - 0.5) * 6.0) % 1.0 - 0.5) * 2.0
+    diamond = np.clip(1.0 - np.abs((du * 1.15 + dv * 0.65) - 0.48) * 14.0, 0.0, 1.0) * (edge > 0.15)
+    gold_mask = np.clip(border_outer + border_inner * 0.85 + diamond * 0.9, 0.0, 1.0) * (0.55 + wear * 0.45)
+
+    crimson = _lerp_color((58, 12, 16), (118, 26, 28), np.clip(weave * 0.35 + wear * 0.65, 0.0, 1.0))
+    # Darkened dirt/soot staining along worn center
+    soot = np.clip((_fbm([(4, 0.7), (10, 0.3)], seed=955) - 0.52) * 2.2, 0.0, 1.0)
+    crimson *= (1.0 - soot[..., None] * 0.42)
+    gold = _lerp_color((118, 84, 34), (192, 146, 62), np.clip(weave * 0.4 + wear * 0.6, 0.0, 1.0))
+    rug_alb = crimson * (1.0 - gold_mask[..., None]) + gold * gold_mask[..., None]
+    rug_h = np.clip(weave * 0.45 + gold_mask * 0.38 - soot * 0.18, 0.0, 1.0)
+    rug_r = np.clip(0.92 - gold_mask * 0.36 - weave * 0.06, 0.42, 0.98)
+
+    _save_rgb("world_carpet_crimson_albedo.png", rug_alb)
+    _save_gray("world_carpet_crimson_rough.png", rug_r)
+    _save_rgb("world_carpet_crimson_normal.png", _height_to_normal(rug_h, strength=3.4))
+
+    # Tattered dark-crimson & indigo heraldic banner cloth
+    ban_img = Image.new("RGB", (SIZE, SIZE), (44, 16, 22))
+    dr = ImageDraw.Draw(ban_img)
+    dr.rectangle([28, 16, SIZE - 28, SIZE - 16], outline=(146, 112, 54), width=12)
+    dr.polygon([(SIZE // 2, 110), (SIZE // 2 + 78, 220), (SIZE // 2, 330), (SIZE // 2 - 78, 220)], outline=(168, 128, 62), width=10)
+    dr.ellipse([SIZE // 2 - 34, 186, SIZE // 2 + 34, 254], outline=(182, 140, 68), width=8)
+    ban_arr = np.asarray(ban_img, dtype=np.float32) * (0.68 + weave[..., None] * 0.25 + wear[..., None] * 0.25)
+    ban_arr *= (1.0 - soot[..., None] * 0.35)
+    _save_rgb("world_banner_cloth_albedo.png", ban_arr)
+    _save_gray("world_banner_cloth_rough.png", np.clip(0.90 - weave * 0.10, 0.65, 0.98))
+    _save_rgb("world_banner_cloth_normal.png", _height_to_normal(weave * 0.6 + wear * 0.4, strength=2.8))
+
+    # Deeply chiseled decorative gothic relief stone
+    inside, _, sid = _brick_mask(rows=4, cols=6, mortar_x=0.025, mortar_y=0.032, seed=961, bevel=0.08, warp_amp=0.008)
+    grain = _fbm([(12, 0.5), (28, 0.3), (64, 0.2)], seed=962)
+    moss = np.clip((_fbm([(6, 0.7), (16, 0.3)], seed=965) - 0.56) * 3.0, 0.0, 1.0) * (1.0 - inside * 0.6)
+    ch_band = (np.sin(v * math.tau * 4.0) > 0.65).astype(np.float32)
+    c_alb = _lerp_color((42, 44, 52), (96, 94, 92), np.clip(sid * 0.4 + grain * 0.45 + ch_band * 0.25, 0.0, 1.0))
+    c_alb = c_alb * (0.34 + 0.66 * inside[..., None])
+    c_alb = c_alb * (1.0 - moss[..., None] * 0.72) + np.array([34, 62, 38])[None, None, :] * (moss[..., None] * 0.72)
+    c_h = np.clip(inside * (0.62 + ch_band * 0.20 + grain * 0.18), 0.0, 1.0)
+    _save_rgb("world_stone_carved_albedo.png", c_alb)
+    _save_gray("world_stone_carved_rough.png", np.clip(0.80 - inside * 0.18 + moss * 0.16, 0.36, 0.96))
+    _save_rgb("world_stone_carved_normal.png", _height_to_normal(c_h, strength=7.8))
+
+
 def main() -> None:
     _ensure_dir()
     print(f"[world_textures] Generating PBR maps in {OUT_DIR} ...")
@@ -465,6 +525,7 @@ def main() -> None:
     build_stone_trim()
     build_crystals_and_embers()
     build_void_sigil()
+    build_carpet_and_banners()
     files = sorted(OUT_DIR.glob("world_*.png"))
     print(f"[world_textures] Generated {len(files)} PNG files.")
 

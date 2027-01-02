@@ -307,6 +307,27 @@ def build_materials() -> dict[str, bpy.types.Material]:
             roughness=0.92,
             emit_strength=1.35,
         ),
+        "carpet_crimson": make_pbr_mat(
+            "M_CarpetCrimson",
+            "world_carpet_crimson_albedo.png",
+            "world_carpet_crimson_rough.png",
+            "world_carpet_crimson_normal.png",
+            normal_strength=1.0,
+        ),
+        "banner_cloth": make_pbr_mat(
+            "M_BannerCloth",
+            "world_banner_cloth_albedo.png",
+            "world_banner_cloth_rough.png",
+            "world_banner_cloth_normal.png",
+            normal_strength=0.9,
+        ),
+        "stone_carved": make_pbr_mat(
+            "M_StoneCarved",
+            "world_stone_carved_albedo.png",
+            "world_stone_carved_rough.png",
+            "world_stone_carved_normal.png",
+            normal_strength=1.2,
+        ),
         "collider": make_pbr_mat(
             "M_Collider",
             base_color=(0.15, 0.85, 0.35, 1.0),
@@ -1178,6 +1199,41 @@ def build_lobby(preview_dir: Path | None) -> None:
     for rx, rz, sd in [(-8.6, -7.2, 51), (8.6, -7.2, 52), (-9.0, 2.2, 53), (9.0, -2.5, 54), (-2.6, -7.4, 55), (2.6, -7.4, 56)]:
         add_rubble_stones_g(b, rx, rz, count=3, spread=0.9, seed=sd)
 
+    # Studio-grade Lobby upgrades: embroidered crimson rug, tattered banners, forge bellows & bottles shelf
+    def _add_uv01_floor_rug(mb: MeshBuilder, x0: float, x1: float, z0: float, z1: float, y: float = 0.042) -> None:
+        v0 = mb.bm.verts.new(g_to_b(x0, y, z1))
+        v1 = mb.bm.verts.new(g_to_b(x1, y, z1))
+        v2 = mb.bm.verts.new(g_to_b(x1, y, z0))
+        v3 = mb.bm.verts.new(g_to_b(x0, y, z0))
+        f = mb.bm.faces.new((v0, v1, v2, v3))
+        for loop, uv in zip(f.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+            loop[mb.uv_layer].uv = uv
+        mb.bm.normal_update()
+
+    _add_uv01_floor_rug(b["carpet_crimson"], -1.65, 1.65, -7.2, 2.75, y=0.044)
+    # Tattered heraldic banners flanking Runic Gate & East/West walls
+    for bx, bz, yaw in [(-6.2, -8.55, 0.0), (6.2, -8.55, 0.0), (-9.65, -1.5, 90.0), (9.65, -1.5, -90.0)]:
+        b["iron"].add_rot_box_g((bx, 5.2, bz), (1.55, 0.09, 0.09), rot_y_deg=yaw, uv_scale=1.0)
+        b["banner_cloth"].add_rot_box_g((bx, 3.65, bz), (1.28, 3.0, 0.05), rot_y_deg=yaw, uv_scale=0.33)
+        b["brass"].add_rot_box_g((bx, 2.12, bz), (1.32, 0.12, 0.06), rot_y_deg=yaw, uv_scale=1.0)
+    # Blacksmith forge bellows, tongs/shelf & glowing potion flasks on West alcove
+    b["timber"].add_rot_box_g((-8.15, 0.92, -0.15), (0.58, 0.42, 0.72), rot_y_deg=18, uv_scale=0.9)
+    b["brass"].add_cyl_g((-7.82, 0.96, -0.25), 0.05, 0.09, 0.24, segments=6, rot_z_deg=-80, uv_scale=1.0)
+    b["timber"].add_box_g(-9.85, -9.20, 1.35, 1.46, -4.4, -2.9, uv_scale=0.9)
+    for bi, (bz, mat_k) in enumerate([(-4.1, "crystal_teal"), (-3.65, "crystal_amber"), (-3.25, "rune_crimson")]):
+        b[mat_k].add_cyl_g((-9.48, 1.62, bz), 0.10, 0.07, 0.28, segments=8, uv_scale=0.8)
+        b["iron"].add_cyl_g((-9.48, 1.79, bz), 0.045, 0.055, 0.09, segments=6, uv_scale=1.0)
+    # Hanging iron chains flanking the Runic Gate arch
+    for sx in (-6.8, 6.8):
+        for k in range(8):
+            b["iron"].add_rot_box_g((sx, 7.6 - k * 0.34, -7.8), (0.10, 0.28, 0.06 if k % 2 == 0 else 0.12), rot_y_deg=(90 if k % 2 else 0), uv_scale=1.0)
+
+    # Decorative carved relief wainscot band along North/East/West walls
+    b["stone_carved"].add_box_g(-10.1, -2.6, 0.50, 1.65, -8.85, -8.55, uv_scale=0.35)
+    b["stone_carved"].add_box_g(2.6, 10.1, 0.50, 1.65, -8.85, -8.55, uv_scale=0.35)
+    b["stone_carved"].add_box_g(-9.95, -9.65, 0.50, 1.65, -8.6, 8.6, uv_scale=0.35)
+    b["stone_carved"].add_box_g(9.65, 9.95, 0.50, 1.65, -8.6, 8.6, uv_scale=0.35)
+
     # Training Dummy target mat on East (Dummy_Anchor = 6.2, 0.05, 0.5)
     b["mossy_stone"].add_cyl_g((6.2, 0.015, 0.5), 2.1, 2.0, 0.03, segments=10, uv_scale=0.35)
     b["timber"].add_box_g(8.5, 9.5, 0.0, 0.65, -1.8, 2.8, uv_scale=0.7)
@@ -1692,6 +1748,445 @@ def build_dungeon(preview_dir: Path | None) -> None:
     finalize_and_export(OUT_WORLDS / "cap1_mazmorra.glb", [col_geo, col_col, col_anc], _render_dungeon if preview_dir else None)
 
 
+# ---------------------------------------------------------------------------
+# V3 MODULAR SUBCHAPTER KIT (ROOM_PITCH = 30.0m, 24x24m rooms + 6m corridors)
+# ---------------------------------------------------------------------------
+
+
+def add_uv01_floor_panel_g(mb: MeshBuilder, x0: float, x1: float, z0: float, z1: float, y: float = 0.04) -> None:
+    v0 = mb.bm.verts.new(g_to_b(x0, y, z1))
+    v1 = mb.bm.verts.new(g_to_b(x1, y, z1))
+    v2 = mb.bm.verts.new(g_to_b(x1, y, z0))
+    v3 = mb.bm.verts.new(g_to_b(x0, y, z0))
+    f = mb.bm.faces.new((v0, v1, v2, v3))
+    for loop, uv in zip(f.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        loop[mb.uv_layer].uv = uv
+    mb.bm.normal_update()
+
+
+def add_banner_g(b: dict[str, MeshBuilder], x: float, z: float, y_top: float = 5.4, yaw_deg: float = 0.0) -> None:
+    b["iron"].add_rot_box_g((x, y_top, z), (1.42, 0.09, 0.09), rot_y_deg=yaw_deg, uv_scale=1.0)
+    b["banner_cloth"].add_rot_box_g((x, y_top - 1.48, z), (1.18, 2.85, 0.05), rot_y_deg=yaw_deg, uv_scale=0.34)
+    b["brass"].add_rot_box_g((x, y_top - 2.94, z), (1.22, 0.12, 0.06), rot_y_deg=yaw_deg, uv_scale=1.0)
+
+
+def add_chain_drop_g(b: dict[str, MeshBuilder], x: float, z: float, y_top: float = 7.4, links: int = 8) -> None:
+    for k in range(links):
+        b["iron"].add_rot_box_g((x, y_top - k * 0.34, z), (0.10, 0.28, 0.06 if k % 2 == 0 else 0.12), rot_y_deg=(90 if k % 2 else 0), uv_scale=1.0)
+
+
+def build_modular_24_shell(
+    b: dict[str, MeshBuilder],
+    col_col,
+    col_mat,
+    col_anc,
+    floor_mat: str = "flagstone",
+    wall_h: float = 8.4,
+    with_outer_cliffs: bool = True,
+    seed: int = 1,
+) -> None:
+    """Standard 24m x 24m modular room (X,Z in [-12,12]) with 4.8m doorways on N/S/E/W.
+
+    Outer dark basalt skirt stays strictly within [-15, 15] so ROOM_PITCH=30.0
+    rooms snap together cleanly with ZERO overlap & ZERO visible outer void!
+    """
+    half = 12.0
+    door_half = 2.4  # 4.8m doorway!
+    # Continuous non-overlapping basalt skirt flush with ROOM_PITCH=30.0 neighbors
+    b["basalt_dark"].add_floor_quad_g(-15.0, 15.0, -15.0, 15.0, gy=-1.15, uv_scale=0.14)
+    b[floor_mat].add_box_g(-12.2, 12.2, -0.5, 0.0, -12.2, 12.2, uv_scale=0.28)
+    add_collider_box(col_col, col_mat, "Col_Floor_Main", -12.4, 12.4, -0.5, 0.0, -12.4, 12.4)
+
+    # Stone cross-walkway accent framing all 4 doorways cleanly
+    b["stone_trim"].add_box_g(-2.4, 2.4, -0.02, 0.028, -12.0, 12.0, uv_scale=0.35)
+    b["stone_trim"].add_box_g(-12.0, 12.0, -0.02, 0.028, -2.4, 2.4, uv_scale=0.35)
+
+    # North wall split around Door_N ([-2.4, 2.4])
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_N_L", -14.0, -door_half, -14.0, -half, height=wall_h, buttress_step=4.8)
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_N_R", door_half, 14.0, -14.0, -half, height=wall_h, buttress_step=4.8)
+    build_archway_g(b, col_col, col_mat, "Arch_N", 0.0, -12.8, width=4.8, height=4.6, depth=1.8, axis="Z", add_colliders=False)
+
+    # South cutaway parapet split around Door_S (low visual for camera sightlines, tall collider!)
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_S_L", -14.0, -door_half, half, 13.8, height=4.8, low_south_cutaway=True)
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_S_R", door_half, 14.0, half, 13.8, height=4.8, low_south_cutaway=True)
+
+    # West wall split around Door_W
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_W_N", -14.0, -half, -14.0, -door_half, height=wall_h, buttress_step=4.8)
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_W_S", -14.0, -half, door_half, 14.0, height=wall_h, buttress_step=4.8)
+    build_archway_g(b, col_col, col_mat, "Arch_W", -12.8, 0.0, width=4.8, height=4.6, depth=1.8, axis="X", add_colliders=False)
+
+    # East wall split around Door_E
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_E_N", half, 14.0, -14.0, -door_half, height=wall_h, buttress_step=4.8)
+    add_wall_with_buttresses_g(b, col_col, col_mat, "Col_Wall_E_S", half, 14.0, door_half, 14.0, height=wall_h, buttress_step=4.8)
+    build_archway_g(b, col_col, col_mat, "Arch_E", 12.8, 0.0, width=4.8, height=4.6, depth=1.8, axis="X", add_colliders=False)
+
+    # Decorative carved wainscot trim along N/W/E interior walls
+    for x0, x1 in ((-12.0, -3.4), (3.4, 12.0)):
+        b["stone_carved"].add_box_g(x0, x1, 0.45, 1.55, -12.05, -11.78, uv_scale=0.35)
+    for z0, z1 in ((-12.0, -3.4), (3.4, 12.0)):
+        b["stone_carved"].add_box_g(-12.05, -11.78, 0.45, 1.55, z0, z1, uv_scale=0.35)
+        b["stone_carved"].add_box_g(11.78, 12.05, 0.45, 1.55, z0, z1, uv_scale=0.35)
+
+    # Heavy corner piers grounding the room silhouette
+    for sx in (-12.0, 12.0):
+        for sz, ph in ((-12.0, wall_h + 0.8), (12.0, 2.8)):
+            add_pillar_g(b, col_col, col_mat, f"Corner_{int(sx)}_{int(sz)}", sx, sz, height=ph, radius=1.02, broken=(sz > 0), add_collider=False)
+
+    if with_outer_cliffs:
+        # Corner basalt rock mounds kept strictly inside [-14.8, 14.8] so adjacent rooms NEVER clip!
+        rng = random.Random(seed)
+        for sx, sz in [(-13.8, -13.8), (13.8, -13.8), (-14.2, -7.8), (14.2, -7.8), (-14.2, 7.8), (14.2, 7.8)]:
+            h = rng.uniform(5.5, 9.2)
+            b["basalt"].add_rock_g((sx, -0.8 + h * 0.42, sz), (2.2, h * 0.56, 2.2), seed=seed * 73 + int(sx * 3 + sz), subdiv=1, crag=0.38)
+
+    # Standard 4 doorway anchors
+    add_anchor(col_anc, "Door_N", 0.0, 0.0, -12.0)
+    add_anchor(col_anc, "Door_S", 0.0, 0.0, 12.0)
+    add_anchor(col_anc, "Door_E", 12.0, 0.0, 0.0)
+    add_anchor(col_anc, "Door_W", -12.0, 0.0, 0.0)
+
+
+def build_mod_room_start(preview_dir: Path | None = None) -> None:
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModStart_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    build_modular_24_shell(b, col_col, mats["collider"], col_anc, floor_mat="flagstone", wall_h=8.4, seed=901)
+    # Carved Stele of the 4 Seals off-center West (walkways 100% open!)
+    b["stone_trim"].add_rot_box_g((-6.4, 0.22, -6.2), (2.3, 0.44, 1.15), rot_y_deg=32, uv_scale=0.38)
+    b["basalt"].add_rot_box_g((-6.4, 1.65, -6.2), (1.72, 2.65, 0.48), rot_y_deg=32, rot_x_deg=-4, uv_scale=0.45)
+    b["stone_trim"].add_rot_box_g((-6.4, 2.98, -6.28), (1.92, 0.24, 0.60), rot_y_deg=32, rot_x_deg=-4, uv_scale=0.42)
+    # 4 Seal glowing golden emblems across the stele face!
+    ca, sa = math.cos(math.radians(32)), math.sin(math.radians(32))
+    for i, (lx, ly, mk) in enumerate([(-0.44, 2.02, "rune_gold"), (0.44, 2.02, "crystal_teal"), (-0.44, 1.24, "crystal_violet"), (0.44, 1.24, "rune_crimson")]):
+        rx = -6.4 + lx * ca + 0.26 * sa
+        rz = -6.2 - lx * sa + 0.26 * ca
+        b[mk].add_rot_box_g((rx, ly, rz), (0.30, 0.30, 0.06), rot_y_deg=32, rot_x_deg=-4, uv_scale=0.9)
+    add_collider_box(col_col, mats["collider"], "Col_Start_Stele", -7.4, -5.4, 0.0, 3.2, -7.2, -5.2)
+
+    # Ruined entrance stairs inset in NW corner + moss & crates + banners
+    for i in range(4):
+        b["stone_trim"].add_box_g(-10.8, -7.6, 0.0, 0.30 * (i + 1), 6.2 + i * 0.85, 7.1 + i * 0.85, uv_scale=0.35)
+    b["mossy_stone"].add_box_g(-11.8, -5.8, -0.02, 0.025, 4.6, 11.4, uv_scale=0.28)
+    b["mossy_stone"].add_box_g(6.0, 11.8, -0.02, 0.025, -11.4, -5.2, uv_scale=0.28)
+    add_crate_barrel_cluster_g(b, 8.6, 8.2, seed=911)
+    add_crystal_cluster_g(b, 9.2, -8.8, kind="crystal_teal", scale=1.05, seed=912)
+    add_crystal_cluster_g(b, -9.2, -9.2, kind="crystal_amber", scale=0.85, seed=913)
+    add_banner_g(b, -5.2, -11.68, y_top=5.6, yaw_deg=0.0)
+    add_banner_g(b, 5.2, -11.68, y_top=5.6, yaw_deg=0.0)
+    add_rubble_stones_g(b, -8.0, -3.5, count=4, spread=1.2, seed=914)
+    add_rubble_stones_g(b, 8.2, 4.2, count=3, spread=1.1, seed=915)
+    add_uv01_floor_panel_g(b["carpet_crimson"], -1.6, 1.6, -4.5, 4.5, y=0.042)
+
+    add_torch_sconce_g(b, col_anc, 1, -3.8, 2.8, -11.9, (0.0, 1.0))
+    add_torch_sconce_g(b, col_anc, 2, 3.8, 2.8, -11.9, (0.0, 1.0))
+    add_brazier_g(b, col_anc, 3, -5.6, 4.8, height=1.15)
+    add_brazier_g(b, col_anc, 4, 5.6, 4.8, height=1.15)
+    add_anchor(col_anc, "Spawn_Center", 0.0, 0.05, 0.0)
+
+    for mb in b.values():
+        mb.finalize()
+    finalize_and_export(OUT_WORLDS / "mod_room_start.glb", [col_geo, col_col, col_anc])
+
+
+def build_mod_room_combat_a(preview_dir: Path | None = None) -> None:
+    """Damp gothic stone pillar arena with moss cracks, chains, rubble & wall alcoves."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModCombA_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    build_modular_24_shell(b, col_col, mats["collider"], col_anc, floor_mat="flagstone", wall_h=8.8, seed=1001)
+    # 4 symmetric cover pillars leaving huge wide center combat ring & all 4 doorways clear!
+    for ix, sx in enumerate((-5.4, 5.4)):
+        for iz, sz in enumerate((-5.4, 5.4)):
+            add_pillar_g(b, col_col, mats["collider"], f"Col_CombA_Pil_{ix}_{iz}", sx, sz, height=6.4, radius=0.82, broken=(ix == 1 and iz == 0))
+    b["stone_trim"].add_ring_g((0.0, 0.036, 0.0), 2.8, 3.35, 0.03, segments=20, uv_scale=0.45)
+    b["mossy_stone"].add_box_g(-11.8, -7.8, -0.02, 0.026, -11.8, -6.4, uv_scale=0.26)
+    b["mossy_stone"].add_box_g(7.8, 11.8, -0.02, 0.026, 6.2, 11.8, uv_scale=0.26)
+    add_chain_drop_g(b, -8.8, -11.2, y_top=7.8, links=9)
+    add_chain_drop_g(b, 8.8, -11.2, y_top=7.8, links=9)
+    add_banner_g(b, -6.6, -11.68, y_top=5.8, yaw_deg=0.0)
+    add_banner_g(b, 6.6, -11.68, y_top=5.8, yaw_deg=0.0)
+    add_crate_barrel_cluster_g(b, -9.6, -9.2, seed=1011)
+    add_crate_barrel_cluster_g(b, 9.6, -9.0, seed=1012)
+    add_crate_barrel_cluster_g(b, -9.5, 9.0, seed=1013)
+    for rx, rz, sd in [(-8.6, 4.4, 1021), (8.8, -4.6, 1022), (-4.2, -9.8, 1023), (4.5, 9.6, 1024)]:
+        add_rubble_stones_g(b, rx, rz, count=4, spread=1.1, seed=sd)
+
+    add_torch_sconce_g(b, col_anc, 1, -4.0, 2.8, -11.9, (0.0, 1.0))
+    add_torch_sconce_g(b, col_anc, 2, 4.0, 2.8, -11.9, (0.0, 1.0))
+    add_torch_sconce_g(b, col_anc, 3, -11.9, 2.8, -5.2, (1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 4, 11.9, 2.8, -5.2, (-1.0, 0.0))
+    add_brazier_g(b, col_anc, 5, -8.8, 0.0, height=1.15)
+    add_brazier_g(b, col_anc, 6, 8.8, 0.0, height=1.15)
+
+    for i, (gx, gz) in enumerate([(-7.8, -7.8), (7.8, -7.8), (-8.4, 5.2), (8.4, 5.2), (0.0, -7.4), (0.0, 7.2)], 1):
+        add_anchor(col_anc, f"Spawn_{i}", gx, 0.05, gz)
+    for i, (gx, gz) in enumerate([(-3.2, -8.8), (3.2, -8.8), (-9.2, -2.6), (9.2, -2.6), (-3.2, 8.6), (3.2, 8.6)], 1):
+        add_anchor(col_anc, f"Prop_{i}", gx, 0.05, gz)
+
+    for mb in b.values():
+        mb.finalize()
+
+    def _render():
+        if preview_dir is None:
+            return
+        setup_eevee_world(bg_rgb=(0.015, 0.018, 0.032))
+        col_lgt = make_collection("PreviewLights")
+        add_preview_sun(col_lgt, (50, 0, -25), (0.50, 0.62, 0.90), energy=1.15)
+        for obj in col_anc.objects:
+            if obj.name.startswith("Torch_"):
+                gp = (obj.location.x, obj.location.z, -obj.location.y)
+                add_preview_light(col_lgt, f"L_{obj.name}", gp, (1.0, 0.54, 0.18), energy=780.0, radius=0.45)
+        render_camera_shot(col_lgt, preview_dir / "preview_mod_combat_a.png", target_g=(0.0, 0.8, 0.0), cam_offset_g=(0.0, 13.0, 15.0), fov_deg=42.0)
+
+    finalize_and_export(OUT_WORLDS / "mod_room_combat_a.glb", [col_geo, col_col, col_anc], _render if preview_dir else None)
+
+
+def build_mod_room_combat_b(preview_dir: Path | None = None) -> None:
+    """Bioluminescent crystal cavern grotto with stepped basalt ledges & reflective pools."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModCombB_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    build_modular_24_shell(b, col_col, mats["collider"], col_anc, floor_mat="mossy_stone", wall_h=8.8, seed=1101)
+    # Wet slate rune paths crisscrossing crystal cavern
+    b["flagstone"].add_box_g(-3.0, 3.0, -0.02, 0.025, -12.0, 12.0, uv_scale=0.28)
+    b["flagstone"].add_box_g(-12.0, 12.0, -0.02, 0.025, -3.0, 3.0, uv_scale=0.28)
+
+    # 2 interior tactical basalt-crystal cover outcrops (crystals bursting cleanly from rock top!)
+    for i, (cx, cz, kind) in enumerate([(-5.8, -5.8, "crystal_teal"), (5.8, 5.8, "crystal_amber")]):
+        b["basalt"].add_rock_g((cx, 0.52, cz), (1.35, 0.85, 1.35), seed=1120 + i, subdiv=1, crag=0.35)
+        add_crystal_cluster_g(b, cx, cz, gy=0.55, kind=kind, scale=1.45, seed=1110 + i)
+        add_collider_box(col_col, mats["collider"], f"Col_CombB_Cover_{i}", cx - 1.3, cx + 1.3, 0.0, 3.0, cz - 1.3, cz + 1.3)
+
+    # Perimeter bioluminescent crystal clusters erupting from rock collars
+    for i, (cx, cz, kind, sc) in enumerate([
+        (-9.6, -9.4, "crystal_amber", 1.7),
+        (9.6, -9.4, "crystal_teal", 1.75),
+        (-9.8, 9.2, "crystal_teal", 1.6),
+        (9.6, 9.2, "crystal_amber", 1.55),
+        (-9.8, -3.8, "crystal_teal", 1.25),
+        (9.8, 3.8, "crystal_teal", 1.25),
+        (5.4, -9.8, "crystal_amber", 1.20),
+        (-5.4, 9.8, "crystal_amber", 1.15),
+    ]):
+        add_crystal_cluster_g(b, cx, cz, kind=kind, scale=sc, seed=1130 + i * 7)
+    for rx, rz, sd in [(-6.0, 6.2, 1151), (6.0, -6.2, 1152), (-8.5, 4.0, 1153), (8.5, -4.0, 1154)]:
+        add_rubble_stones_g(b, rx, rz, count=4, spread=1.2, seed=sd)
+
+    add_torch_sconce_g(b, col_anc, 1, -4.2, 2.8, -11.9, (0.0, 1.0))
+    add_torch_sconce_g(b, col_anc, 2, 4.2, 2.8, -11.9, (0.0, 1.0))
+    add_torch_sconce_g(b, col_anc, 3, -11.9, 2.8, 5.2, (1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 4, 11.9, 2.8, 5.2, (-1.0, 0.0))
+    add_brazier_g(b, col_anc, 5, 5.6, -5.6, height=1.12)
+    add_brazier_g(b, col_anc, 6, -5.6, 5.6, height=1.12)
+
+    for i, (gx, gz) in enumerate([(-8.0, 0.0), (8.0, 0.0), (0.0, -8.2), (0.0, 8.2), (6.2, -7.2), (-6.2, 7.2)], 1):
+        add_anchor(col_anc, f"Spawn_{i}", gx, 0.05, gz)
+    for i, (gx, gz) in enumerate([(-3.5, -8.5), (3.5, -8.5), (-8.6, -4.2), (8.6, -4.2), (-3.5, 8.5), (3.5, 8.5)], 1):
+        add_anchor(col_anc, f"Prop_{i}", gx, 0.05, gz)
+
+    for mb in b.values():
+        mb.finalize()
+
+    def _render():
+        if preview_dir is None:
+            return
+        setup_eevee_world(bg_rgb=(0.014, 0.020, 0.032))
+        col_lgt = make_collection("PreviewLights")
+        add_preview_sun(col_lgt, (50, 0, -25), (0.48, 0.62, 0.90), energy=1.1)
+        for obj in col_anc.objects:
+            if obj.name.startswith("Torch_"):
+                gp = (obj.location.x, obj.location.z, -obj.location.y)
+                add_preview_light(col_lgt, f"L_{obj.name}", gp, (1.0, 0.56, 0.20), energy=680.0, radius=0.45)
+        add_preview_light(col_lgt, "L_Teal1", (-5.8, 2.2, -5.8), (0.20, 0.96, 0.92), energy=980.0, radius=0.8)
+        add_preview_light(col_lgt, "L_Amb1", (5.8, 2.2, 5.8), (1.0, 0.66, 0.20), energy=920.0, radius=0.8)
+        add_preview_light(col_lgt, "L_Teal2", (9.6, 2.4, -9.4), (0.20, 0.96, 0.92), energy=850.0, radius=0.8)
+        render_camera_shot(col_lgt, preview_dir / "preview_mod_combat_b.png", target_g=(0.0, 0.8, 0.0), cam_offset_g=(0.0, 13.0, 15.0), fov_deg=42.0)
+
+    finalize_and_export(OUT_WORLDS / "mod_room_combat_b.glb", [col_geo, col_col, col_anc], _render if preview_dir else None)
+
+
+def build_mod_room_special(preview_dir: Path | None = None) -> None:
+    """Intimate vaulted sanctuary chamber for Treasure / Marek / Taro / Oraculo / Vela / Statue."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModSpec_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    build_modular_24_shell(b, col_col, mats["collider"], col_anc, floor_mat="flagstone", wall_h=8.6, seed=1201)
+    # Ornate inlaid circular sanctuary floor + crimson rug cross!
+    add_uv01_floor_panel_g(b["carpet_crimson"], -1.6, 1.6, -7.8, 7.8, y=0.044)
+    add_uv01_floor_panel_g(b["carpet_crimson"], -7.8, 7.8, -1.6, 1.6, y=0.042)
+    b["stone_trim"].add_cyl_g((0.0, 0.02, 0.0), 3.6, 3.4, 0.04, segments=16, uv_scale=0.35)
+    b["basalt_dark"].add_cyl_g((0.0, 0.038, 0.0), 2.9, 2.8, 0.02, segments=16, uv_scale=0.45)
+    b["rune_gold"].add_ring_g((0.0, 0.052, 0.0), 2.65, 2.82, 0.02, segments=24, uv_scale=0.5)
+
+    # Framing vaulted columns at corners
+    for sx in (-6.8, 6.8):
+        for sz in (-6.8, 6.8):
+            add_pillar_g(b, col_col, mats["collider"], f"Col_Spec_Pil_{int(sx)}_{int(sz)}", sx, sz, height=6.8, radius=0.68, broken=False)
+    for bx, bz, yaw in [(-4.8, -11.68, 0), (4.8, -11.68, 0), (-11.68, -4.8, 90), (11.68, -4.8, -90)]:
+        add_banner_g(b, bx, bz, y_top=5.6, yaw_deg=yaw)
+    add_crystal_cluster_g(b, -9.8, -9.6, kind="crystal_amber", scale=1.05, seed=1211)
+    add_crystal_cluster_g(b, 9.8, -9.6, kind="crystal_teal", scale=1.05, seed=1212)
+    add_crate_barrel_cluster_g(b, -9.6, 9.2, seed=1213)
+    add_crate_barrel_cluster_g(b, 9.6, 9.2, seed=1214)
+
+    add_brazier_g(b, col_anc, 1, -4.4, -4.4, height=1.18)
+    add_brazier_g(b, col_anc, 2, 4.4, -4.4, height=1.18)
+    add_brazier_g(b, col_anc, 3, -4.4, 4.4, height=1.18)
+    add_brazier_g(b, col_anc, 4, 4.4, 4.4, height=1.18)
+
+    add_anchor(col_anc, "Special_Center", 0.0, 0.05, 0.0)
+    add_anchor(col_anc, "Side_Prop_1", -6.2, 0.05, -2.5)
+    add_anchor(col_anc, "Side_Prop_2", 6.2, 0.05, -2.5)
+    add_anchor(col_anc, "Side_Prop_3", 0.0, 0.05, -6.2)
+
+    for mb in b.values():
+        mb.finalize()
+    finalize_and_export(OUT_WORLDS / "mod_room_special.glb", [col_geo, col_col, col_anc])
+
+
+def build_mod_room_corridor() -> None:
+    """6.0m long x 4.8m wide arched stone tunnel with iron grates & 2 sconces."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModCorr_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    b["basalt_dark"].add_floor_quad_g(-6.2, 6.2, -3.0, 3.0, gy=-1.15, uv_scale=0.16)
+    b["flagstone"].add_box_g(-2.8, 2.8, -0.5, 0.0, -3.0, 3.0, uv_scale=0.30)
+    add_collider_box(col_col, mats["collider"], "Col_Corr_Floor", -2.8, 2.8, -0.5, 0.0, -3.1, 3.1)
+
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Corr_W", -4.6, -2.4, -3.0, 3.0, height=6.4, buttress_step=4.0)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Corr_E", 2.4, 4.6, -3.0, 3.0, height=6.4, buttress_step=4.0)
+    # Recessed wrought-iron side grates & twin end archways
+    for sgn in (-1.0, 1.0):
+        for bi in (-1.2, -0.6, 0.0, 0.6, 1.2):
+            b["iron"].add_box_g(sgn * 2.34 - 0.04, sgn * 2.34 + 0.04, 1.8, 3.2, bi - 0.04, bi + 0.04, uv_scale=1.0)
+    build_archway_g(b, col_col, mats["collider"], "Corr_Arch_N", 0.0, -2.35, width=4.8, height=4.6, depth=1.3, axis="Z", add_colliders=False)
+    build_archway_g(b, col_col, mats["collider"], "Corr_Arch_S", 0.0, 2.35, width=4.8, height=4.6, depth=1.3, axis="Z", add_colliders=False)
+
+    add_torch_sconce_g(b, col_anc, 1, -2.4, 2.6, 0.0, (1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 2, 2.4, 2.6, 0.0, (-1.0, 0.0))
+
+    for mb in b.values():
+        mb.finalize()
+    finalize_and_export(OUT_WORLDS / "mod_room_corridor.glb", [col_geo, col_col, col_anc])
+
+
+def build_mod_door_plug() -> None:
+    """5.2m wide x 6.5m tall x 2.2m thick carved stone & rock plug wall + collider."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModPlug_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    b["dungeon_stone"].add_box_g(-2.6, 2.6, -0.4, 6.4, -1.0, 1.0, uv_scale=0.28)
+    b["stone_carved"].add_box_g(-2.55, 2.55, 0.45, 1.60, -1.12, 1.12, uv_scale=0.35)
+    b["stone_trim"].add_box_g(-2.68, 2.68, -0.1, 0.48, -1.18, 1.18, uv_scale=0.36)
+    b["stone_trim"].add_box_g(-2.68, 2.68, 5.9, 6.48, -1.18, 1.18, uv_scale=0.36)
+    add_rubble_stones_g(b, 0.0, 1.25, count=3, spread=1.4, seed=1301)
+    add_collider_box(col_col, mats["collider"], "Col_Door_Plug", -2.65, 2.65, -0.4, 6.8, -1.1, 1.1)
+
+    for mb in b.values():
+        mb.finalize()
+    finalize_and_export(OUT_WORLDS / "mod_door_plug.glb", [col_geo, col_col, col_anc])
+
+
+def build_mod_room_boss(preview_dir: Path | None = None) -> None:
+    """Monumental 30m x 30m subterranean boss cathedral for 1-5 El Hombre Vacio."""
+    clear_scene()
+    mats = build_materials()
+    col_geo, col_col, col_anc = make_collection("Geometry"), make_collection("Colliders"), make_collection("Anchors")
+    b = {k: MeshBuilder(f"ModBoss_{k}", m, col_geo) for k, m in mats.items() if k != "collider"}
+
+    # Deep misty abyss surrounding the cathedral (zero visible outer edge!)
+    b["chasm_mist"].add_floor_quad_g(-36.0, 36.0, -36.0, 36.0, gy=-10.0, uv_scale=0.08)
+    b["flagstone"].add_box_g(-15.5, 15.5, -0.6, 0.0, -15.5, 15.5, uv_scale=0.25)
+    add_collider_box(col_col, mats["collider"], "Col_Boss_Floor", -15.6, 15.6, -0.6, 0.0, -15.6, 15.6)
+
+    # Carved basalt Void Sigil inlaid cleanly ABOVE hollow stone collar ring (ZERO z-occlusion!)
+    b["stone_trim"].add_ring_g((0.0, 0.016, 0.0), 6.75, 7.35, 0.032, segments=32, uv_scale=0.32)
+    b["void_sigil"].add_planar_disc_uv01_g((0.0, 0.024, 0.0), radius=6.82, segments=36)
+
+    # Towering cathedral masonry walls (North/West/East >= 11m; South cutaway parapet around Door_S=+15.0)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Boss_W", -17.4, -15.0, -17.0, 16.5, height=11.5, buttress_step=5.2)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Boss_E", 15.0, 17.4, -17.0, 16.5, height=11.5, buttress_step=5.2)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Boss_N", -17.4, 17.4, -17.6, -15.0, height=12.4, buttress_step=5.4)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Boss_S_L", -17.4, -2.4, 15.0, 16.8, height=5.0, low_south_cutaway=True)
+    add_wall_with_buttresses_g(b, col_col, mats["collider"], "Col_Boss_S_R", 2.4, 17.4, 15.0, 16.8, height=5.0, low_south_cutaway=True)
+
+    # 6 grand fluted broken columns flanking LEFT & RIGHT wings (60k deg -> N/S 100% open!)
+    for idx in range(6):
+        ang = math.radians(idx * 60.0)
+        px = math.cos(ang) * 11.8
+        pz = math.sin(ang) * 11.2
+        add_pillar_g(b, col_col, mats["collider"], f"Col_Boss_Pil_{idx}", px, pz, height=9.8 if idx % 2 == 0 else 7.8, radius=0.96, broken=(idx in (1, 4)))
+
+    # Hanging iron chains & tattered banners
+    for sx in (-10.2, 10.2):
+        add_chain_drop_g(b, sx, -14.2, y_top=10.6, links=12)
+        add_banner_g(b, sx, -14.68, y_top=7.6, yaw_deg=0.0)
+    # Carved stone relief bands & violet crystals inside basalt collars
+    b["stone_carved"].add_box_g(-15.0, 15.0, 0.5, 1.8, -15.05, -14.75, uv_scale=0.32)
+    for i, (cx, cz, sc) in enumerate([(-13.2, -13.0, 1.85), (13.2, -13.0, 1.85), (-13.4, 12.6, 1.55), (13.4, 12.6, 1.55)]):
+        add_crystal_cluster_g(b, cx, cz, kind="crystal_violet", scale=sc, seed=1400 + i)
+
+    # Northern Portal Dais (Portal_Cap2 = (0, 0.05, -11.5))
+    b["stone_trim"].add_box_g(-5.8, 5.8, -0.1, 0.05, -14.6, -8.4, uv_scale=0.32, bevel=0.05)
+    b["basalt_dark"].add_box_g(-5.0, 5.0, 0.03, 0.06, -13.9, -9.1, uv_scale=0.35)
+    b["rune_violet"].add_ring_g((0.0, 0.068, -11.5), 2.1, 2.38, 0.025, segments=20, uv_scale=0.45)
+    b["rune_violet"].add_box_g(-0.18, 0.18, 0.008, 0.022, -9.4, -6.7, uv_scale=0.5)
+    build_archway_g(b, col_col, mats["collider"], "BossPortalFrame", 0.0, -13.0, width=4.8, height=6.2, depth=1.8, axis="Z", add_colliders=False)
+
+    # Surrounding abyssal jagged rock spires outside walls
+    add_rock_ridge_line_g(b["basalt"], [(-24, -18), (-26, -6), (-25, 8), (24, -18), (26, -6), (25, 8)], base_y=-10.0, h_min=16.0, h_max=28.0, sx_range=(4.5, 7.0), seed=1411, subdiv=1)
+    add_rock_ridge_line_g(b["basalt"], [(-18, -24), (-6, -26), (6, -26), (18, -24)], base_y=-10.0, h_min=18.0, h_max=30.0, sx_range=(4.8, 7.5), seed=1412, subdiv=1)
+
+    add_brazier_g(b, col_anc, 1, -8.2, 11.4, height=1.35, scale=1.18)
+    add_brazier_g(b, col_anc, 2, 8.2, 11.4, height=1.35, scale=1.18)
+    add_brazier_g(b, col_anc, 3, -8.2, -10.8, height=1.35, scale=1.18)
+    add_brazier_g(b, col_anc, 4, 8.2, -10.8, height=1.35, scale=1.18)
+    add_torch_sconce_g(b, col_anc, 5, -14.9, 3.6, -5.0, (1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 6, 14.9, 3.6, -5.0, (-1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 7, -14.9, 3.6, 5.0, (1.0, 0.0))
+    add_torch_sconce_g(b, col_anc, 8, 14.9, 3.6, 5.0, (-1.0, 0.0))
+
+    add_anchor(col_anc, "Door_S", 0.0, 0.0, 15.0)
+    add_anchor(col_anc, "Boss_Spawn", 0.0, 0.05, -2.5)
+    add_anchor(col_anc, "Boss_Add_1", -9.5, 0.05, 4.0)
+    add_anchor(col_anc, "Boss_Add_2", 9.5, 0.05, 4.0)
+    add_anchor(col_anc, "Boss_Add_3", -9.5, 0.05, -7.0)
+    add_anchor(col_anc, "Boss_Add_4", 9.5, 0.05, -7.0)
+    add_anchor(col_anc, "Boss_Drop_Anchor", 0.0, 0.05, 0.0)
+    add_anchor(col_anc, "Portal_Cap2", 0.0, 0.05, -11.5)
+
+    for mb in b.values():
+        mb.finalize()
+
+    def _render():
+        if preview_dir is None:
+            return
+        setup_eevee_world(bg_rgb=(0.012, 0.012, 0.025))
+        col_lgt = make_collection("PreviewLights")
+        add_preview_sun(col_lgt, (50, 0, -25), (0.48, 0.56, 0.90), energy=1.05)
+        for obj in col_anc.objects:
+            if obj.name.startswith("Torch_"):
+                gp = (obj.location.x, obj.location.z, -obj.location.y)
+                add_preview_light(col_lgt, f"L_{obj.name}", gp, (1.0, 0.54, 0.18), energy=820.0, radius=0.45)
+        add_preview_light(col_lgt, "L_Sigil", (0.0, 4.0, 0.0), (0.64, 0.36, 1.0), energy=1300.0, radius=1.5)
+        add_preview_light(col_lgt, "L_Portal", (0.0, 3.8, -11.5), (0.58, 0.30, 1.0), energy=1350.0, radius=1.4)
+        render_camera_shot(col_lgt, preview_dir / "preview_mod_boss.png", target_g=(0.0, 1.0, -1.0), cam_offset_g=(0.0, 14.5, 17.5), fov_deg=44.0)
+
+    finalize_and_export(OUT_WORLDS / "mod_room_boss.glb", [col_geo, col_col, col_anc], _render if preview_dir else None)
+
+
 def parse_args() -> argparse.Namespace:
     argv = sys.argv
     if "--" in argv:
@@ -1701,17 +2196,25 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--previews", action="store_true")
     ap.add_argument("--preview-dir", type=str, default=str(DEFAULT_PREVIEW_DIR))
-    ap.add_argument("--only", choices=["all", "lobby", "dungeon"], default="all")
+    ap.add_argument("--only", choices=["all", "lobby", "dungeon", "modular", "v3"], default="v3")
     return ap.parse_args(argv)
 
 
 def main() -> None:
     args = parse_args()
     pdir = Path(args.preview_dir) if args.previews else None
-    if args.only in ("all", "lobby"):
+    if args.only in ("all", "lobby", "v3"):
         build_lobby(pdir)
     if args.only in ("all", "dungeon"):
         build_dungeon(pdir)
+    if args.only in ("all", "modular", "v3"):
+        build_mod_room_start(pdir)
+        build_mod_room_combat_a(pdir)
+        build_mod_room_combat_b(pdir)
+        build_mod_room_special(pdir)
+        build_mod_room_corridor()
+        build_mod_door_plug()
+        build_mod_room_boss(pdir)
 
 
 if __name__ == "__main__":
