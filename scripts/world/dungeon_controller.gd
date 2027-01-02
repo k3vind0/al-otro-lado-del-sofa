@@ -1,57 +1,61 @@
 extends Node3D
-## Seamless 6-Room Chapter 1 Underground Dungeon ("cap1_mazmorra.glb"):
-## R1 Entrada -> R2 Antorchas -> R3 Cristales (Vela rescue) -> R4 Forjador (Marek) ->
-## R5 Puente (abyssal bridge) -> R6 Santuario (Boss El Hombre Vacío + Revolver drop + Cap.2 Portal).
+## Procedural multi-subchapter Chapter 1 Dungeon Controller (1-1 -> 1-2 -> 1-3 -> 1-4 -> 1-5 Boss).
+## Uses FloorGenerator + RoomInstance3D with physical rear+exit portcullis locking,
+## MinimapHud, RelicPickerOverlay, 5 NPC types, 5 mobs (+ Elites), and El Hombre Vacío.
 
 const LOBBY_SCENE: String = "res://scenes/lobby_refugio.tscn"
 const MENU_SCENE: String = "res://scenes/main_menu.tscn"
-const DUNGEON_GLB: String = "res://assets/models/worlds/cap1_mazmorra.glb"
 
-var _world_root: Node3D
+var _floor_root: Node3D
 var _world_env: WorldEnvironment
 var _rim_light: DirectionalLight3D
 var _player: Player3D
 var _camera_rig: ActionCamera3D
 var _hud: CombatHUD
+var _minimap: MinimapHud
 var _shop: ShopOverlay
+var _relic_picker: RelicPickerOverlay
 var _overlays: EndOverlays
-var _marek: NpcMarek
 var _vela: CompanionVela
 var _boss: BossHombreVacio
 var _cap2_portal: DungeonGate3D
+var _floor_portal: DungeonGate3D
 
-var _flickers: Array[Dictionary] = []
-var _room_doors: Dictionary = {} # room_id -> Array[DungeonGate3D]
-var _room_state: Dictionary = {"R2": "idle", "R3": "idle", "R5": "idle", "R6": "idle"}
-var _room_waves: Dictionary = {"R2": 0, "R3": 0, "R5": 0}
-var _active_combat_room: String = ""
-var _current_room_tag: String = "R1"
+var _floor_data: Dictionary = {}
+var _rooms: Dictionary = {} # room_id -> RoomInstance3D
+var _active_room: RoomInstance3D = null
 var _active_enemies: Array[EnemyBase3D] = []
+var _room_waves_left: int = 0
+var _active_combat_room_id: String = ""
+var _active_marek: NpcMarek
+var _active_taro: NpcTaro
+var _active_oracle: NpcOraculo
+
 var _elapsed: float = 0.0
 var _nearest_interactable: Node3D = null
 var _shield_regen_vis_timer: float = 0.0
 var _death_handled: bool = false
 var _boss_defeated_flag: bool = false
 var _local_run_state: RunStateNode = null
+var _base_seed: int = 0
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	_base_seed = int(_rng.randi())
 	var rs: RunStateNode = _ensure_run_state()
 	if not rs.active:
 		rs.start_new_run(_get_meta_save())
 
 	_setup_environment()
-	_load_world_geometry()
-	_spawn_player_and_camera()
-	_setup_rooms_and_actors()
 	_setup_ui()
+	_spawn_player_and_camera()
+	build_subchapter(clampi(rs.sub_chapter, 1, 5), _base_seed + rs.sub_chapter * 101)
 	_sync_hud_all()
 
 	if has_node("/root/AudioManager"):
 		get_node("/root/AudioManager").call("play_bgm", "bgm_dungeon_combat", 1.2)
-	_hud.show_room_banner(StringsEs.ROOM_TITLES.get("R1", "I · Entrada del Descenso"), 2.8)
 
 
 func _ensure_run_state() -> RunStateNode:
@@ -71,183 +75,11 @@ func _get_meta_save() -> MetaSave:
 
 func _setup_environment() -> void:
 	_world_env = AtmosphereFX.build_dark_environment(
-		Color("#15141f"), 0.011, Color("#333149"), 0.44, true, 0.016
+		Color("#15141f"), 0.011, Color("#35324a"), 0.45, true, 0.016
 	)
 	add_child(_world_env)
-	_rim_light = AtmosphereFX.create_key_dir_light(Vector3(-58, -28, 0), Color("#8c9bc8"), 0.58, true)
+	_rim_light = AtmosphereFX.create_key_dir_light(Vector3(-56, -30, 0), Color("#8f9ec9"), 0.66, true)
 	add_child(_rim_light)
-
-	# Continuous drifting ash/dust/embers down the 6-room spine.
-	AtmosphereFX.spawn_floating_embers(self, Vector3(0.0, 2.2, -16.0), Vector3(12.0, 3.0, 22.0), 42, Color("#ffaa55"), 0.35)
-	AtmosphereFX.spawn_floating_embers(self, Vector3(0.0, 2.2, -52.0), Vector3(16.0, 3.2, 24.0), 48, Color("#57e0cf"), 0.30)
-	AtmosphereFX.spawn_floating_embers(self, Vector3(0.0, 2.4, -108.0), Vector3(14.0, 4.0, 30.0), 54, Color("#b89aff"), 0.28)
-
-
-func _load_world_geometry() -> void:
-	_world_root = AssetManifest.load_glb_scene(DUNGEON_GLB, "box", Color("#25232e"))
-	_world_root.name = "Cap1World"
-	if _world_root.name.begins_with("Fallback") or not ResourceLoader.exists(DUNGEON_GLB):
-		_build_fallback_dungeon_floor(_world_root)
-	add_child(_world_root)
-	AtmosphereFX.configure_world_colliders(_world_root, V2Constants.LAYER_WORLD)
-
-	var torches: Array[Node3D] = AtmosphereFX.find_anchors_by_prefix(_world_root, "Torch_")
-	for i in range(torches.size()):
-		var t_pos: Vector3 = torches[i].global_position
-		var is_sanctum: bool = t_pos.z < -108.0
-		var col: Color = Color("#9d8dff") if is_sanctum else Color("#ff9c42")
-		_flickers.append(
-			AtmosphereFX.spawn_torch_light(self, t_pos, col, 3.0 if not is_sanctum else 2.5, 13.5, i < 2, true)
-		)
-
-	# Subtle welcoming warm light in the R1->R2 corridor mouth.
-	_flickers.append(AtmosphereFX.spawn_torch_light(self, _anchor_pos("R1_Door_N", Vector3(0, 0, -3.0)) + Vector3(0.0, 2.8, 0.4), Color("#ffad5e"), 3.2, 12.0, false, false))
-
-	# Room 3 crystal glow lights.
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R3_Center", Vector3(0, 0, -43)) + Vector3(-6.0, 2.0, 2.0), Color("#3fd8c8"), 3.4, 15.0))
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R3_Center", Vector3(0, 0, -43)) + Vector3(6.5, 2.0, -3.5), Color("#f0a642"), 2.9, 14.0))
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R3_Companion_Anchor", Vector3(19.5, 0.05, -43)) + Vector3(0.0, 2.2, 0.0), Color("#63e6d6"), 3.4, 12.0))
-
-	# Room 4 forge camp hearth light.
-	_flickers.append(AtmosphereFX.spawn_torch_light(self, _anchor_pos("R4_NPC_Marek", Vector3(-4.8, 0.05, -69)) + Vector3(-1.2, 1.5, -0.5), Color("#ff7e2e"), 4.2, 14.0, false, false))
-
-	# Room 5 abyssal chasm glow far below bridge.
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R5_Center", Vector3(0, 0, -93)) + Vector3(-4.5, -6.5, 0.0), Color("#3da0d9"), 5.5, 28.0))
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R5_Center", Vector3(0, 0, -93)) + Vector3(4.5, -6.5, 4.0), Color("#7d62d9"), 5.0, 28.0))
-
-	# Room 6 cold pale-moonlight rim over Sanctum + front boss silhouette backlight.
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R6_Center", Vector3(0, 0, -126)) + Vector3(0.0, 7.5, -4.0), Color("#a89cff"), 4.8, 32.0))
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, _anchor_pos("R6_Boss_Spawn", Vector3(0, 0, -129)) + Vector3(0.0, 3.2, 3.6), Color("#cbb8ff"), 2.4, 16.0))
-
-
-func _build_fallback_dungeon_floor(parent: Node3D) -> void:
-	var sb := StaticBody3D.new()
-	sb.collision_layer = V2Constants.LAYER_WORLD
-	sb.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var bm := BoxShape3D.new()
-	bm.size = Vector3(54.0, 0.6, 175.0)
-	cs.shape = bm
-	cs.position = Vector3(2.0, -0.3, -64.0)
-	sb.add_child(cs)
-	parent.add_child(sb)
-
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(54.0, 0.6, 175.0)
-	mi.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#24222c")
-	mat.roughness = 0.90
-	mi.material_override = mat
-	mi.position = Vector3(2.0, -0.3, -64.0)
-	parent.add_child(mi)
-
-
-func _anchor_pos(anchor_name: String, fallback: Vector3) -> Vector3:
-	if _world_root != null:
-		var node: Node3D = AtmosphereFX.find_node_ci(_world_root, anchor_name)
-		if node != null:
-			return node.global_position
-	return fallback
-
-
-func _spawn_player_and_camera() -> void:
-	var rs: RunStateNode = _ensure_run_state()
-	_player = Player3D.new()
-	_player.name = "Player3D"
-	_player.allow_combat_in_lobby = true
-	add_child(_player)
-	_player.global_position = _anchor_pos("Spawn_Run", Vector3(0.0, 0.05, 10.5))
-	_player.set_run_state(rs)
-	_player.interact_requested.connect(_on_player_interact)
-	_player.player_damaged.connect(_on_player_damaged)
-	_player.player_died.connect(_on_player_died)
-	_player.shield_regenerated.connect(func(_s: int) -> void: _shield_regen_vis_timer = 0.0)
-
-	_camera_rig = ActionCamera3D.new()
-	_camera_rig.name = "ActionCamera3D"
-	_camera_rig.base_offset = Vector3(0.0, 12.2, 8.6)
-	add_child(_camera_rig)
-	_camera_rig.set_world_bounds(Vector2(-14.0, -138.0), Vector2(20.0, 13.0))
-	_camera_rig.set_target(_player, true)
-
-
-func _setup_rooms_and_actors() -> void:
-	# Lore stele glow in R1 (tucked beside the relocated carved west-side stele)
-	var stele_glow_pos := Vector3(-3.0, 0.05, 4.8)
-	var lore_sigil := AtmosphereFX.create_floor_sigil(1.35, Color("#e3bc78"))
-	lore_sigil.position = stele_glow_pos + Vector3(0.0, 0.03, 0.0)
-	add_child(lore_sigil)
-	_flickers.append(AtmosphereFX.spawn_crystal_light(self, Vector3(-3.2, 1.8, 5.2), Color("#f2c46b"), 2.4, 9.5))
-
-	# Combat seal doors (unsealed until combat triggered)
-	_room_doors["R2"] = [
-		_spawn_seal_door("R2_Door_S", Vector3(0.0, 0.0, -6.0)),
-		_spawn_seal_door("R2_Door_N", Vector3(0.0, 0.0, -24.0)),
-	]
-	_room_doors["R3"] = [
-		_spawn_seal_door("R3_Door_S", Vector3(0.0, 0.0, -32.0)),
-		_spawn_seal_door("R3_Door_N", Vector3(0.0, 0.0, -54.0)),
-	]
-	_room_doors["R5"] = [
-		_spawn_seal_door("R5_Door_S", Vector3(0.0, 0.0, -82.0)),
-		_spawn_seal_door("R5_Door_N", Vector3(0.0, 0.0, -104.0)),
-	]
-	_room_doors["R6"] = [
-		_spawn_seal_door("R6_Door_S", Vector3(0.0, 0.0, -110.0)),
-	]
-
-	# Treasure chests across the seamless dungeon.
-	_spawn_chest("R2_Chest_Gold", Vector3(7.5, 0.05, -20.0), 15, false)
-	_spawn_chest("R3_Chest_Gold", Vector3(-8.5, 0.05, -49.0), 20, false)
-	_spawn_chest("R4_Chest_Rare", Vector3(5.2, 0.05, -69.0), 30, true)
-	_spawn_chest("R5_Chest_Gold", Vector3(0.0, 0.05, -100.0), 25, false)
-
-	# Companion Vela waiting in Room 3 east alcove.
-	_vela = CompanionVela.new()
-	_vela.name = "CompanionVela"
-	add_child(_vela)
-	_vela.global_position = _anchor_pos("R3_Companion_Anchor", Vector3(19.5, 0.05, -43.0))
-	_vela.recruited.connect(_on_vela_recruited)
-
-	# Mid-dungeon Blacksmith Marek in Room 4 safe camp.
-	_marek = NpcMarek.new()
-	_marek.name = "NpcMarekCamp"
-	_marek.mode = "dungeon"
-	add_child(_marek)
-	_marek.global_position = _anchor_pos("R4_NPC_Marek", Vector3(-4.8, 0.05, -69.0))
-	_marek.rotation.y = deg_to_rad(-55.0)
-	_marek.shop_requested.connect(func(_m: String, _n: NpcMarek) -> void: open_marek_shop())
-
-	# Chapter 2 Portal in Room 6 northern altar (inactive until boss dies!).
-	_cap2_portal = DungeonGate3D.new()
-	_cap2_portal.name = "Chapter2Portal"
-	_cap2_portal.gate_mode = DungeonGate3D.GateMode.CHAPTER_2_PORTAL
-	_cap2_portal.is_active = false
-	add_child(_cap2_portal)
-	_cap2_portal.global_position = _anchor_pos("R6_Portal_Cap2", Vector3(0.0, 0.05, -138.5))
-	_cap2_portal.gate_activated.connect(_on_cap2_portal_entered)
-
-
-func _spawn_seal_door(anchor_name: String, fallback: Vector3) -> DungeonGate3D:
-	var door := DungeonGate3D.new()
-	door.name = "Seal_" + anchor_name
-	door.gate_mode = DungeonGate3D.GateMode.COMBAT_SEAL_DOOR
-	door.is_sealed = false
-	add_child(door)
-	door.global_position = _anchor_pos(anchor_name, fallback)
-	return door
-
-
-func _spawn_chest(anchor_name: String, fallback: Vector3, cost: int, rare: bool) -> TreasureChest3D:
-	var chest := TreasureChest3D.new()
-	chest.name = "Chest_" + anchor_name
-	chest.cost_gold = cost
-	chest.rare_bias = rare
-	add_child(chest)
-	chest.global_position = _anchor_pos(anchor_name, fallback)
-	return chest
 
 
 func _setup_ui() -> void:
@@ -255,11 +87,21 @@ func _setup_ui() -> void:
 	_hud.name = "CombatHUD"
 	add_child(_hud)
 
+	_minimap = MinimapHud.new()
+	_minimap.name = "MinimapHud"
+	_hud.mount_minimap(_minimap)
+
 	_shop = ShopOverlay.new()
 	_shop.name = "ShopOverlay"
 	add_child(_shop)
-	_shop.buy_dungeon_action.connect(_on_buy_dungeon_action)
+	_shop.buy_dungeon_action.connect(_on_buy_marek_action)
+	_shop.custom_action_chosen.connect(_on_custom_npc_action)
 	_shop.closed.connect(func() -> void: _set_player_input(true))
+
+	_relic_picker = RelicPickerOverlay.new()
+	_relic_picker.name = "RelicPickerOverlay"
+	add_child(_relic_picker)
+	_relic_picker.relic_selected.connect(_on_relic_selected)
 
 	_overlays = EndOverlays.new()
 	_overlays.name = "EndOverlays"
@@ -285,136 +127,293 @@ func _setup_ui() -> void:
 	rs.companion_status_changed.connect(func(rec: bool) -> void:
 		_hud.set_companion_active(rec)
 	)
+	if rs.has_signal("relics_changed"):
+		rs.connect("relics_changed", func(rids: Array) -> void:
+			_hud.update_relics(rids, RelicDB.get_relic)
+		)
 
 
-func _sync_hud_all() -> void:
+func _spawn_player_and_camera() -> void:
 	var rs: RunStateNode = _ensure_run_state()
-	var hinfo: Dictionary = HeroDB.get_hero(rs.hero_id)
-	_hud.set_hero(
-		rs.hero_id,
-		String(hinfo.get("name", rs.hero_id)),
-		String(hinfo.get("ult_name", "Definitiva")),
-		String(hinfo.get("portrait_path", "")),
-		String(hinfo.get("ult_icon_path", ""))
-	)
-	_hud.set_room_label(StringsEs.ROOM_TITLES.get(_current_room_tag, "Capítulo I"))
-	_hud.update_vitals(rs.hp, rs.max_hp, rs.shield, rs.max_shield)
-	_hud.update_currencies(rs.gold, rs.shards_earned)
-	_hud.update_ult(rs.ult_charge, V2Constants.ULT_MAX_CHARGE)
-	_hud.update_weapons(rs.weapons, rs.active_weapon_idx, WeaponDB.get_weapon)
-	_hud.set_companion_active(rs.companion_recruited)
+	_player = Player3D.new()
+	_player.name = "Player3D"
+	_player.allow_combat_in_lobby = true
+	add_child(_player)
+	_player.set_run_state(rs)
+	_player.interact_requested.connect(_on_player_interact)
+	_player.player_damaged.connect(_on_player_damaged)
+	_player.player_died.connect(_on_player_died)
+	_player.shield_regenerated.connect(func(_s: int) -> void: _shield_regen_vis_timer = 0.0)
+
+	_camera_rig = ActionCamera3D.new()
+	_camera_rig.name = "ActionCamera3D"
+	_camera_rig.base_offset = Vector3(0.0, 12.2, 8.6)
+	add_child(_camera_rig)
+	_camera_rig.set_target(_player, true)
 
 
-func _process(dt: float) -> void:
-	_elapsed += dt
-	AtmosphereFX.update_torch_flickers(_flickers, _elapsed)
-
-	if _player != null and _camera_rig != null:
-		_player.set_aim_world_point(_camera_rig.get_aim_world_pos())
-		_update_room_progression()
-		_update_nearest_interactable()
-
+func build_subchapter(sub_chapter: int, seed_val: int) -> void:
+	_clear_floor()
 	var rs: RunStateNode = _ensure_run_state()
-	if _hud != null and rs.shield < rs.max_shield:
-		_shield_regen_vis_timer = maxf(0.0, _shield_regen_vis_timer - dt)
-		var ratio: float = 1.0 - (_shield_regen_vis_timer / V2Constants.SHIELD_REGEN_DELAY)
-		_hud.set_shield_regen_progress(ratio, true)
-	elif _hud != null:
-		_hud.set_shield_regen_progress(1.0, false)
+	rs.sub_chapter = clampi(sub_chapter, 1, 5)
+	_boss_defeated_flag = false
+	_active_combat_room_id = ""
+	_room_waves_left = 0
+
+	_floor_root = Node3D.new()
+	_floor_root.name = "FloorRoot_%d_%d" % [rs.chapter, rs.sub_chapter]
+	add_child(_floor_root)
+
+	_floor_data = FloorGenerator.generate_floor(rs.sub_chapter, seed_val)
+	var rooms_list: Array = _floor_data.get("rooms", []) as Array
+	var corridors_list: Array = _floor_data.get("corridors", []) as Array
+
+	for c_data in corridors_list:
+		if c_data is Dictionary:
+			var corr_node: Node3D = RoomInstance3D.build_corridor(c_data as Dictionary)
+			_floor_root.add_child(corr_node)
+
+	var start_room: RoomInstance3D = null
+	for r_raw in rooms_list:
+		if not (r_raw is Dictionary):
+			continue
+		var rdata: Dictionary = r_raw as Dictionary
+		var room := RoomInstance3D.new()
+		room.name = "Room_" + String(rdata.get("id", "x"))
+		_floor_root.add_child(room)
+		room.setup(rdata)
+		room.room_entered.connect(_on_room_entered)
+		room.room_cleared.connect(_on_room_cleared)
+		_rooms[room.get_room_id()] = room
+		_populate_room_contents(room, rdata, rs)
+		if room.get_room_type() == "START":
+			start_room = room
+
+	if _minimap != null:
+		_minimap.set_floor(_floor_data)
+		_minimap.set_floor_label(rs.get_floor_label())
+
+	if start_room != null:
+		_active_room = start_room
+		start_room.set_visited(true)
+		var spawn_pt: Vector3 = start_room.get_world_center() + Vector3(0.0, 0.05, 2.5)
+		_player.global_position = spawn_pt
+		_camera_rig.clear_world_bounds()
+		_camera_rig.base_offset = Vector3(0.0, 12.2, 8.6)
+		_camera_rig.set_zoom_factor(1.06, true)
+		_camera_rig.snap_to(spawn_pt)
+		if _minimap != null:
+			_minimap.set_current_room(start_room.get_room_id())
+
+		if rs.companion_recruited:
+			_spawn_vela_following(_player.global_position + Vector3(-2.0, 0.0, 1.4))
+
+	if _hud != null:
+		_hud.hide_boss_bar()
+		_hud.set_room_label(rs.get_floor_label())
+		_hud.show_room_banner("CAPÍTULO %d · %s" % [rs.chapter, rs.get_floor_label()], 2.6)
+		_hud.update_relics(rs.active_relics, RelicDB.get_relic)
+
+	if rs.sub_chapter == 5 and _world_env != null and _world_env.environment != null:
+		_world_env.environment.fog_light_color = Color("#181224")
 
 
-func _update_room_progression() -> void:
-	var pz: float = _player.global_position.z
-	var new_tag: String = "R1"
-	if pz < -108.0:
-		new_tag = "R6"
-	elif pz < -80.0:
-		new_tag = "R5"
-	elif pz < -58.0:
-		new_tag = "R4"
-	elif pz < -30.0:
-		new_tag = "R3"
-	elif pz < -5.0:
-		new_tag = "R2"
-
-	if new_tag != _current_room_tag:
-		_current_room_tag = new_tag
-		var title: String = StringsEs.ROOM_TITLES.get(new_tag, new_tag)
-		_hud.set_room_label(title)
-		_hud.show_room_banner(title, 2.2)
-
-	# Trigger combat waves once player steps inside each chamber.
-	if _room_state["R2"] == "idle" and pz <= -9.5 and pz > -24.0:
-		_start_room_combat("R2")
-	elif _room_state["R3"] == "idle" and pz <= -35.5 and pz > -54.0:
-		_start_room_combat("R3")
-	elif _room_state["R5"] == "idle" and pz <= -85.5 and pz > -104.0:
-		_start_room_combat("R5")
-	elif _room_state["R6"] == "idle" and pz <= -114.5:
-		activate_boss_fight()
+func _clear_floor() -> void:
+	for e in _active_enemies:
+		if is_instance_valid(e):
+			e.queue_free()
+	_active_enemies.clear()
+	_rooms.clear()
+	_boss = null
+	_cap2_portal = null
+	_floor_portal = null
+	_active_marek = null
+	_active_taro = null
+	_active_oracle = null
+	_active_room = null
+	_nearest_interactable = null
+	if _vela != null and is_instance_valid(_vela) and not _vela.is_recruited:
+		_vela.queue_free()
+		_vela = null
+	if _floor_root != null and is_instance_valid(_floor_root):
+		_floor_root.queue_free()
+		_floor_root = null
+	# Clear transient floating text/shockwave/beam FX attached directly to controller.
+	for ch in get_children():
+		if ch is Label3D or ch is MeshInstance3D or (ch is Node3D and ch.name.begins_with("HitFlash")):
+			ch.queue_free()
 
 
-func _set_doors_sealed(room_id: String, sealed: bool) -> void:
-	var doors: Array = _room_doors.get(room_id, []) as Array
-	for d in doors:
-		if d is DungeonGate3D and is_instance_valid(d):
-			(d as DungeonGate3D).set_sealed(sealed, true)
+func _populate_room_contents(room: RoomInstance3D, rdata: Dictionary, rs: RunStateNode) -> void:
+	var rtype: String = room.get_room_type()
+	var center: Vector3 = room.get_special_anchor()
+	var sub_ch: int = rs.sub_chapter
+
+	match rtype:
+		"START":
+			if bool(rdata.get("has_free_supply_chest", false)):
+				_spawn_chest(room, center + Vector3(4.2, 0.05, -2.0), 0, true)
+			if String(rdata.get("npc_kind", "")) == "marek":
+				_spawn_marek(room, center + Vector3(-4.2, 0.05, -2.0))
+			AtmosphereFX.spawn_floating_embers(room, center + Vector3(0.0, 2.0, 0.0), Vector3(9.0, 2.6, 9.0), 28, Color("#f2c26d"), 0.35)
+		"TREASURE":
+			var cost: int = 0 if sub_ch == 1 else (15 + sub_ch * 4)
+			_spawn_chest(room, center, cost, sub_ch >= 2)
+			AtmosphereFX.spawn_crystal_light(room, center + Vector3(0.0, 2.0, 0.0), Color("#f0be55"), 2.8, 12.0)
+		"NPC":
+			var npc_kind: String = String(rdata.get("npc_kind", "marek"))
+			_spawn_npc_by_kind(room, npc_kind, center, rs)
+		"PORTAL":
+			_floor_portal = DungeonGate3D.new()
+			_floor_portal.name = "SubchapterPortal"
+			_floor_portal.gate_mode = DungeonGate3D.GateMode.LOBBY_TO_DUNGEON
+			_floor_portal.is_active = true
+			room.add_child(_floor_portal)
+			_floor_portal.global_position = center
+			_floor_portal.gate_activated.connect(_on_subchapter_portal_entered)
+			var sigil := AtmosphereFX.create_floor_sigil(2.1, V2Constants.COLOR_RUNE_TEAL)
+			sigil.position = room.to_local(center) + Vector3(0.0, 0.04, 0.0)
+			room.add_child(sigil)
+		"BOSS":
+			_cap2_portal = DungeonGate3D.new()
+			_cap2_portal.name = "Chapter2Portal"
+			_cap2_portal.gate_mode = DungeonGate3D.GateMode.CHAPTER_2_PORTAL
+			_cap2_portal.is_active = false
+			room.add_child(_cap2_portal)
+			_cap2_portal.global_position = room.get_portal_anchor()
+			_cap2_portal.gate_activated.connect(_on_cap2_portal_entered)
+			AtmosphereFX.spawn_crystal_light(room, room.get_world_center() + Vector3(0.0, 6.5, -2.0), Color("#a89cff"), 4.6, 32.0)
+			AtmosphereFX.spawn_floating_embers(room, room.get_world_center() + Vector3(0.0, 2.8, 0.0), Vector3(13.0, 4.0, 13.0), 48, Color("#b89aff"), 0.25)
 
 
-func _start_room_combat(room_id: String) -> void:
-	_room_state[room_id] = "combat"
-	_active_combat_room = room_id
-	_room_waves[room_id] = 1
-	_set_doors_sealed(room_id, true)
-	_spawn_wave(room_id, 1)
-
-
-func _spawn_wave(room_id: String, wave_num: int) -> void:
-	var specs: Array[Dictionary] = []
-	match room_id:
-		"R2":
-			if wave_num == 1:
-				specs = [
-					{"kind": "acechador", "pos": _anchor_pos("R2_Spawn_1", Vector3(-6.0, 0.05, -15.0))},
-					{"kind": "acechador", "pos": _anchor_pos("R2_Spawn_2", Vector3(6.0, 0.05, -15.0))},
-					{"kind": "escupidor", "pos": _anchor_pos("R2_Spawn_3", Vector3(-4.0, 0.05, -20.0))},
-					{"kind": "acechador", "pos": _anchor_pos("R2_Spawn_4", Vector3(4.0, 0.05, -20.0))},
-				]
+func _spawn_npc_by_kind(room: RoomInstance3D, npc_kind: String, pos: Vector3, rs: RunStateNode) -> void:
+	match npc_kind:
+		"marek":
+			_spawn_marek(room, pos)
+		"taro":
+			var taro := NpcTaro.new()
+			taro.name = "NpcTaro"
+			room.add_child(taro)
+			taro.global_position = pos
+			taro.generate_stock(rs.sub_chapter, rs)
+			taro.shop_requested.connect(func(n: NpcTaro) -> void: open_taro_shop(n))
+			_active_taro = taro
+		"oraculo":
+			var oracle := NpcOraculo.new()
+			oracle.name = "NpcOraculo"
+			room.add_child(oracle)
+			oracle.global_position = pos
+			oracle.pact_requested.connect(func(n: NpcOraculo) -> void: open_oracle_pact(n))
+			_active_oracle = oracle
+		"estatua":
+			var altar := StatueAltar3D.new()
+			altar.name = "StatueAltar3D"
+			room.add_child(altar)
+			altar.global_position = pos
+			altar.blessing_granted.connect(func(_bid: String, bname: String) -> void:
+				_hud.show_room_banner("Bendición recibida: %s" % bname, 2.8)
+			)
+		"vela":
+			if not rs.companion_recruited:
+				_vela = CompanionVela.new()
+				_vela.name = "CompanionVela"
+				room.add_child(_vela)
+				_vela.global_position = pos
+				_vela.recruited.connect(func() -> void: _hud.show_room_banner("Vela se une a tu descenso", 2.4))
 			else:
-				specs = [
-					{"kind": "escupidor", "pos": _anchor_pos("R2_Spawn_1", Vector3(-7.0, 0.05, -16.0))},
-					{"kind": "escupidor", "pos": _anchor_pos("R2_Spawn_2", Vector3(7.0, 0.05, -16.0))},
-					{"kind": "acechador", "pos": _anchor_pos("R2_Spawn_5", Vector3(0.0, 0.05, -19.5))},
-				]
-		"R3":
-			if wave_num == 1:
-				specs = [
-					{"kind": "golem", "pos": _anchor_pos("R3_Spawn_1", Vector3(0.0, 0.05, -44.0))},
-					{"kind": "escupidor", "pos": _anchor_pos("R3_Spawn_2", Vector3(-7.5, 0.05, -42.0))},
-					{"kind": "escupidor", "pos": _anchor_pos("R3_Spawn_3", Vector3(7.5, 0.05, -42.0))},
-					{"kind": "tejedor", "pos": _anchor_pos("R3_Spawn_4", Vector3(-5.0, 0.05, -49.0))},
-				]
-			else:
-				specs = [
-					{"kind": "acechador", "pos": _anchor_pos("R3_Spawn_2", Vector3(-6.0, 0.05, -40.0))},
-					{"kind": "acechador", "pos": _anchor_pos("R3_Spawn_3", Vector3(6.0, 0.05, -40.0))},
-					{"kind": "golem", "pos": _anchor_pos("R3_Spawn_5", Vector3(5.0, 0.05, -48.0))},
-					{"kind": "tejedor", "pos": _anchor_pos("R3_Spawn_6", Vector3(0.0, 0.05, -50.0))},
-				]
-		"R5":
-			specs = [
-				{"kind": "acechador", "pos": _anchor_pos("R5_Spawn_1", Vector3(-2.4, 0.05, -91.0))},
-				{"kind": "acechador", "pos": _anchor_pos("R5_Spawn_2", Vector3(2.4, 0.05, -91.0))},
-				{"kind": "escupidor", "pos": _anchor_pos("R5_Spawn_3", Vector3(-2.2, 0.05, -96.0))},
-				{"kind": "tejedor", "pos": _anchor_pos("R5_Spawn_4", Vector3(2.2, 0.05, -96.0))},
-				{"kind": "golem", "pos": _anchor_pos("R5_Spawn_5", Vector3(0.0, 0.05, -99.0))},
-			]
-
-	for s in specs:
-		_spawn_enemy(String(s["kind"]), s["pos"] as Vector3)
+				_spawn_chest(room, pos, 0, true)
+		_:
+			_spawn_marek(room, pos)
 
 
-func _spawn_enemy(kind: String, world_pos: Vector3) -> EnemyBase3D:
+func _spawn_marek(room: RoomInstance3D, pos: Vector3) -> void:
+	var marek := NpcMarek.new()
+	marek.name = "NpcMarekCamp"
+	marek.mode = "dungeon"
+	room.add_child(marek)
+	marek.global_position = pos
+	marek.shop_requested.connect(func(_m: String, _n: NpcMarek) -> void: open_marek_shop())
+	_active_marek = marek
+
+
+func _spawn_vela_following(pos: Vector3) -> void:
+	if _vela != null and is_instance_valid(_vela):
+		_vela.global_position = pos
+		return
+	_vela = CompanionVela.new()
+	_vela.name = "CompanionVela"
+	add_child(_vela)
+	_vela.global_position = pos
+	_vela.spawn_already_recruited(_player)
+
+
+func _spawn_chest(room: RoomInstance3D, pos: Vector3, cost: int, rare: bool) -> TreasureChest3D:
+	var chest := TreasureChest3D.new()
+	chest.cost_gold = cost
+	chest.rare_bias = rare
+	room.add_child(chest)
+	chest.global_position = pos
+	return chest
+
+
+func _on_room_entered(room: RoomInstance3D) -> void:
+	_active_room = room
+	room.set_visited(true)
+	if _minimap != null:
+		_minimap.set_current_room(room.get_room_id())
+		_minimap.set_room_state(room.get_room_id(), true, room.is_cleared())
+
+	var rtype: String = room.get_room_type()
+	if rtype == "COMBAT" and not room.is_cleared() and not room.is_sealed():
+		_start_room_combat(room)
+	elif rtype == "BOSS" and not room.is_cleared() and not _boss_defeated_flag:
+		_start_boss_in_room(room)
+	elif rtype == "TREASURE":
+		_hud.show_room_banner("Bóveda del Tesoro", 1.8)
+	elif rtype == "NPC":
+		_hud.show_room_banner("Encuentro en la Sombra", 1.8)
+	elif rtype == "PORTAL":
+		_hud.show_room_banner("Portal al Siguiente Piso", 2.0)
+
+
+func _on_room_cleared(room: RoomInstance3D) -> void:
+	if _minimap != null:
+		_minimap.set_room_state(room.get_room_id(), true, true)
+
+
+func _start_room_combat(room: RoomInstance3D) -> void:
+	room.seal_all_doors()
+	_active_combat_room_id = room.get_room_id()
+	var rdata: Dictionary = room.get_room_data()
+	var sub_ch: int = _ensure_run_state().sub_chapter
+	var wave_count: int = int(rdata.get("wave_count", 1 if sub_ch == 1 else 2))
+	_room_waves_left = maxi(0, wave_count - 1)
+	_spawn_wave_for_room(room, rdata, false)
+	_hud.show_room_banner("¡EMBOSCADA! · Rejas selladas", 1.8)
+
+
+func _spawn_wave_for_room(room: RoomInstance3D, rdata: Dictionary, is_second_wave: bool) -> void:
+	var pts: Array[Vector3] = room.get_spawn_points()
+	if pts.is_empty():
+		pts = [room.get_world_center() + Vector3(-4, 0.05, -2), room.get_world_center() + Vector3(4, 0.05, -2)]
+	var sub_ch: int = _ensure_run_state().sub_chapter
+	var elite_chance: float = float(rdata.get("elite_chance", 0.0))
+	var count: int = clampi(3 + sub_ch + (0 if not is_second_wave else -1), 3, pts.size())
+	var pool: Array[String] = ["acechador", "escupidor", "escarabajo"]
+	if sub_ch >= 2:
+		pool.append("golem")
+	if sub_ch >= 3:
+		pool.append("tejedor")
+
+	for i in range(count):
+		var kind: String = pool[(i + _rng.randi()) % pool.size()]
+		var make_elite: bool = elite_chance > 0.0 and _rng.randf() < elite_chance
+		var e: EnemyBase3D = _spawn_enemy(kind, pts[i % pts.size()], sub_ch, make_elite)
+		if e != null:
+			e.target_player = _player
+
+
+func _spawn_enemy(kind: String, world_pos: Vector3, sub_ch: int = 1, is_elite: bool = false) -> EnemyBase3D:
 	var enemy: EnemyBase3D
 	match kind:
 		"escupidor":
@@ -423,10 +422,16 @@ func _spawn_enemy(kind: String, world_pos: Vector3) -> EnemyBase3D:
 			enemy = Golem3D.new()
 		"tejedor":
 			enemy = Tejedor3D.new()
+		"escarabajo":
+			enemy = Escarabajo3D.new()
 		_:
 			enemy = Acechador3D.new()
 	add_child(enemy)
 	enemy.global_position = world_pos
+	if enemy.has_method("scale_for_subchapter"):
+		enemy.call("scale_for_subchapter", sub_ch)
+	if is_elite and enemy.has_method("apply_elite_variant"):
+		enemy.call("apply_elite_variant")
 	enemy.enemy_died.connect(_on_enemy_died)
 	_active_enemies.append(enemy)
 	return enemy
@@ -434,53 +439,54 @@ func _spawn_enemy(kind: String, world_pos: Vector3) -> EnemyBase3D:
 
 func _on_enemy_died(enemy: EnemyBase3D, _world_pos: Vector3) -> void:
 	_active_enemies.erase(enemy)
-	if enemy == _boss:
-		return
-	if _active_combat_room.is_empty():
+	if enemy == _boss or _active_combat_room_id.is_empty():
 		return
 
-	# Clean any freed refs.
-	var alive_count: int = 0
+	var alive: int = 0
 	for e in _active_enemies:
 		if is_instance_valid(e) and e != _boss:
-			alive_count += 1
-	if alive_count > 0:
+			alive += 1
+	if alive > 0:
 		return
 
-	if _active_combat_room in ["R2", "R3"] and int(_room_waves.get(_active_combat_room, 1)) < 2:
-		_room_waves[_active_combat_room] = 2
-		_spawn_wave(_active_combat_room, 2)
+	var room: RoomInstance3D = _rooms.get(_active_combat_room_id) as RoomInstance3D
+	if room == null:
+		_active_combat_room_id = ""
 		return
 
-	# Room cleared!
-	var cleared_id: String = _active_combat_room
-	_room_state[cleared_id] = "cleared"
-	_active_combat_room = ""
-	_set_doors_sealed(cleared_id, false)
+	if _room_waves_left > 0:
+		_room_waves_left -= 1
+		_spawn_wave_for_room(room, room.get_room_data(), true)
+		_hud.show_room_banner("¡SEGUNDA OLEADA!", 1.5)
+		return
+
+	# Room fully cleared: physically reopen rear + exit portcullises!
+	room.mark_cleared()
+	_active_combat_room_id = ""
 	var rs: RunStateNode = _ensure_run_state()
 	rs.rooms_cleared += 1
 	if _vela != null and _vela.is_recruited:
 		_vela.on_room_cleared()
-	_hud.show_room_banner("SALA DESPEJADA · Sello abierto", 1.8)
+	_hud.show_room_banner("SALA DESPEJADA · Rejas abiertas", 1.8)
 
 
-func activate_boss_fight() -> void:
-	if _room_state["R6"] != "idle":
+func _start_boss_in_room(room: RoomInstance3D) -> void:
+	if _boss != null and is_instance_valid(_boss):
 		return
-	_room_state["R6"] = "combat"
-	_set_doors_sealed("R6", true)
-	if _camera_rig != null:
-		_camera_rig.base_offset = Vector3(0.0, 12.6, 8.2)
-		_camera_rig.set_zoom_factor(1.12, false)
-		_camera_rig.set_world_bounds(Vector2(-13.0, -138.0), Vector2(13.0, -120.0))
+	room.seal_all_doors()
+	_active_room = room
 	if has_node("/root/AudioManager"):
 		get_node("/root/AudioManager").call("play_bgm", "bgm_boss_hombre_vacio", 1.1)
 
-	var center: Vector3 = _anchor_pos("R6_Center", Vector3(0.0, 0.0, -126.0))
+	var center: Vector3 = room.get_world_center()
+	_camera_rig.base_offset = Vector3(0.0, 11.4, 8.8)
+	_camera_rig.set_zoom_factor(1.12, false)
+	_camera_rig.set_world_bounds(Vector2(center.x - 13.0, center.z - 12.0), Vector2(center.x + 13.0, center.z + 6.0))
+
 	_boss = BossHombreVacio.new()
 	_boss.name = "BossHombreVacio"
 	add_child(_boss)
-	_boss.global_position = _anchor_pos("R6_Boss_Spawn", Vector3(0.0, 0.05, -129.0))
+	_boss.global_position = room.get_boss_spawn_point()
 	_boss.set_arena_bounds(center, 12.2)
 	_boss.hp_updated.connect(func(hp_v: float, max_v: float) -> void:
 		_hud.update_boss_ratio(hp_v / maxf(1.0, max_v))
@@ -491,7 +497,7 @@ func activate_boss_fight() -> void:
 	_boss.arena_mood_requested.connect(_on_boss_arena_mood)
 	_boss.summon_adds_requested.connect(func(positions: Array[Vector3]) -> void:
 		for p in positions:
-			_spawn_enemy("acechador", p)
+			_spawn_enemy("acechador", p, 5, false)
 	)
 	_boss.boss_defeated.connect(_on_boss_defeated)
 	_hud.show_boss_bar(StringsEs.BOSS_NAME, 1.0)
@@ -517,22 +523,20 @@ func _on_boss_defeated(drop_pos: Vector3) -> void:
 	if _boss_defeated_flag:
 		return
 	_boss_defeated_flag = true
-	_room_state["R6"] = "cleared"
-	_set_doors_sealed("R6", false)
+	if _active_room != null:
+		_active_room.mark_cleared()
 	_hud.hide_boss_bar()
 	_hud.show_room_banner("EL HOMBRE VACÍO CAYÓ · PORTAL ABIERTO", 3.6)
 
 	var rs: RunStateNode = _ensure_run_state()
 	rs.rooms_cleared += 1
 	rs.boss_defeated = true
+	_camera_rig.clear_world_bounds()
+	_camera_rig.set_zoom_factor(1.06, false)
 
-	if _camera_rig != null:
-		_camera_rig.set_zoom_factor(1.06, false)
-		_camera_rig.set_world_bounds(Vector2(-14.0, -138.0), Vector2(20.0, 13.0))
 	if has_node("/root/AudioManager"):
 		get_node("/root/AudioManager").call("play_bgm", "bgm_lobby_forge", 1.8)
 
-	# Ensure legendary Revólver del Vacío pickup exists even if boss was killed via helper test.
 	var has_revolver := false
 	for node in get_tree().get_nodes_in_group(V2Constants.GROUP_INTERACTABLE):
 		if node is WeaponPickup3D and (node as WeaponPickup3D).weapon_id == "revolver_vacio":
@@ -543,10 +547,34 @@ func _on_boss_defeated(drop_pos: Vector3) -> void:
 		pickup.weapon_id = "revolver_vacio"
 		pickup.tier = 1
 		add_child(pickup)
-		pickup.global_position = _anchor_pos("R6_Boss_Drop_Anchor", drop_pos)
+		pickup.global_position = _active_room.get_boss_drop_point() if _active_room != null else drop_pos
 
 	if _cap2_portal != null:
 		_cap2_portal.set_portal_active(true)
+
+
+func _on_subchapter_portal_entered(_mode: int, _gate: DungeonGate3D) -> void:
+	open_relic_picker()
+
+
+func open_relic_picker() -> void:
+	var rs: RunStateNode = _ensure_run_state()
+	var next_label: String = "%d-%d" % [rs.chapter, mini(rs.sub_chapter + 1, 5)]
+	var rolled_ids: Array[String] = RelicDB.roll_three_relics(_rng, rs.active_relics)
+	var rows: Array[Dictionary] = []
+	for rid in rolled_ids:
+		rows.append(RelicDB.get_relic(rid))
+	_set_player_input(false)
+	_relic_picker.open_picker(next_label, rows)
+
+
+func _on_relic_selected(relic_id: String) -> void:
+	var rs: RunStateNode = _ensure_run_state()
+	rs.add_relic(relic_id)
+	rs.advance_sub_chapter()
+	build_subchapter(rs.sub_chapter, _base_seed + rs.sub_chapter * 137)
+	_sync_hud_all()
+	_set_player_input(true)
 
 
 func _on_cap2_portal_entered(_mode: int, _gate: DungeonGate3D) -> void:
@@ -556,17 +584,19 @@ func _on_cap2_portal_entered(_mode: int, _gate: DungeonGate3D) -> void:
 	for w in rs.weapons:
 		var wid: String = String(w.get("id", "pistola_chispa"))
 		var tier: int = int(w.get("tier", 1))
-		var wname: String = String(WeaponDB.get_weapon(wid).get("name", wid))
-		weapon_parts.append("%s %s" % [wname, "★".repeat(clampi(tier, 1, 3))])
+		weapon_parts.append("%s %s" % [String(WeaponDB.get_weapon(wid).get("name", wid)), "★".repeat(clampi(tier, 1, 3))])
+	var relic_parts: Array[String] = []
+	for rid in rs.active_relics:
+		relic_parts.append(String(RelicDB.get_relic(rid).get("name", rid)))
 
-	var meta: MetaSave = _get_meta_save()
 	var shards_banked: int = rs.shards_earned
-	rs.end_run_and_bank_shards(meta, true)
+	rs.end_run_and_bank_shards(_get_meta_save(), true)
 
 	_set_player_input(false)
 	_overlays.show_chapter_victory({
 		"next_chapter": rs.chapter,
 		"weapons_text": " + ".join(weapon_parts),
+		"relics_text": ", ".join(relic_parts) if not relic_parts.is_empty() else "Ninguno",
 		"gold": rs.gold,
 		"shards_earned": shards_banked,
 		"max_hp": rs.max_hp,
@@ -574,10 +604,6 @@ func _on_cap2_portal_entered(_mode: int, _gate: DungeonGate3D) -> void:
 		"companion_recruited": rs.companion_recruited,
 		"enemies_killed": rs.enemies_killed,
 	})
-
-
-func _on_vela_recruited() -> void:
-	_hud.show_room_banner("Vela se une a tu descenso", 2.2)
 
 
 func open_marek_shop() -> void:
@@ -588,7 +614,6 @@ func open_marek_shop() -> void:
 	var wtier: int = int(active_w.get("tier", 1))
 	var up_cost: int = rs.get_upgrade_cost_for_active_weapon()
 	var maxed_w: bool = wtier >= V2Constants.MAX_WEAPON_TIER
-
 	var rows: Array[Dictionary] = [
 		{
 			"key": "upgrade_weapon",
@@ -611,7 +636,7 @@ func open_marek_shop() -> void:
 		{
 			"key": "heal_hp",
 			"title": "Templar Vitalidad (+1 Vida)",
-			"desc": "Recupera 1 gema de vida en la brasa del campamento.",
+			"desc": "Recupera 1 gema de vida en la brasa.",
 			"level_text": "%d / %d" % [rs.hp, rs.max_hp],
 			"cost": V2Constants.MAREK_HEAL_COST,
 			"maxed": rs.hp >= rs.max_hp,
@@ -621,18 +646,113 @@ func open_marek_shop() -> void:
 	_shop.open_dungeon_shop(rs.gold, rows)
 
 
-func _on_buy_dungeon_action(action_key: String) -> void:
+func open_taro_shop(taro: NpcTaro) -> void:
+	if taro == null:
+		return
+	_active_taro = taro
 	var rs: RunStateNode = _ensure_run_state()
-	if _marek == null:
+	_set_player_input(false)
+	var rows: Array[Dictionary] = []
+	var stock: Array[Dictionary] = taro.get_stock()
+	for i in range(stock.size()):
+		var item: Dictionary = stock[i]
+		var sold: bool = bool(item.get("sold", false))
+		var cost: int = int(item.get("cost", 20))
+		rows.append({
+			"key": "taro:%d" % i,
+			"title": String(item.get("name", "Artículo")),
+			"desc": String(item.get("desc", "")),
+			"level_text": "AGOTADO" if sold else "",
+			"cost": cost,
+			"maxed": sold,
+			"can_buy": (not sold) and rs.gold >= cost,
+		})
+	_shop.open_taro_shop(rs.gold, rows)
+
+
+func open_oracle_pact(oracle: NpcOraculo) -> void:
+	if oracle == null or oracle.pact_used:
+		return
+	_active_oracle = oracle
+	_set_player_input(false)
+	var rows: Array[Dictionary] = []
+	for offer in oracle.get_offers():
+		rows.append({
+			"key": "oracle:%s" % String(offer.get("id", "")),
+			"title": "%s  [%s]" % [String(offer.get("title", "")), String(offer.get("cost_label", ""))],
+			"desc": "%s — Recompensa: %s" % [String(offer.get("desc", "")), String(offer.get("reward_label", ""))],
+			"cost": 0,
+			"maxed": oracle.pact_used,
+			"can_buy": not oracle.pact_used,
+			"btn_text": "SELLAR",
+		})
+	_shop.open_oracle_pact(oracle.get_greeting(), rows)
+
+
+func _on_buy_marek_action(action_key: String) -> void:
+	var rs: RunStateNode = _ensure_run_state()
+	if _active_marek == null:
 		return
 	match action_key:
 		"upgrade_weapon":
-			_marek.purchase_dungeon_weapon_upgrade(rs)
+			_active_marek.purchase_dungeon_weapon_upgrade(rs)
 		"restore_shield":
-			_marek.purchase_dungeon_shield(rs)
+			_active_marek.purchase_dungeon_shield(rs)
 		"heal_hp":
-			_marek.purchase_dungeon_heal(rs)
+			_active_marek.purchase_dungeon_heal(rs)
 	open_marek_shop()
+
+
+func _on_custom_npc_action(action_key: String) -> void:
+	var rs: RunStateNode = _ensure_run_state()
+	if action_key.begins_with("taro:") and _active_taro != null:
+		var slot_idx: int = int(action_key.split(":")[1])
+		_active_taro.buy_item(slot_idx, rs, _player)
+		open_taro_shop(_active_taro)
+	elif action_key.begins_with("oracle:") and _active_oracle != null:
+		var pid: String = action_key.split(":")[1]
+		var res: Dictionary = _active_oracle.accept_pact(pid, _player, rs)
+		_hud.show_room_banner(String(res.get("message", "Pacto sellado.")), 2.8)
+		_shop.close_shop()
+		_sync_hud_all()
+
+
+func _sync_hud_all() -> void:
+	var rs: RunStateNode = _ensure_run_state()
+	var hinfo: Dictionary = HeroDB.get_hero(rs.hero_id)
+	_hud.set_hero(
+		rs.hero_id,
+		String(hinfo.get("name", rs.hero_id)),
+		String(hinfo.get("ult_name", "Definitiva")),
+		String(hinfo.get("portrait_path", "")),
+		String(hinfo.get("ult_icon_path", ""))
+	)
+	_hud.set_room_label(rs.get_floor_label())
+	_hud.update_vitals(rs.hp, rs.max_hp, rs.shield, rs.max_shield)
+	_hud.update_currencies(rs.gold, rs.shards_earned)
+	_hud.update_ult(rs.ult_charge, V2Constants.ULT_MAX_CHARGE)
+	_hud.update_weapons(rs.weapons, rs.active_weapon_idx, WeaponDB.get_weapon)
+	_hud.set_companion_active(rs.companion_recruited)
+	_hud.update_relics(rs.active_relics, RelicDB.get_relic)
+
+
+func _process(dt: float) -> void:
+	_elapsed += dt
+	for r in _rooms.values():
+		if r is RoomInstance3D and is_instance_valid(r):
+			(r as RoomInstance3D).update_fx(_elapsed)
+
+	if _player != null and _camera_rig != null:
+		_player.set_aim_world_point(_camera_rig.get_aim_world_pos())
+		_update_nearest_interactable()
+
+	var rs: RunStateNode = _ensure_run_state()
+	if _hud != null and rs.shield < rs.max_shield:
+		_shield_regen_vis_timer = maxf(0.0, _shield_regen_vis_timer - dt)
+		var ratio: float = 1.0 - (_shield_regen_vis_timer / V2Constants.SHIELD_REGEN_DELAY)
+		_hud.set_shield_regen_progress(ratio, true)
+	elif _hud != null:
+		_hud.set_shield_regen_progress(1.0, false)
 
 
 func _on_player_interact() -> void:
@@ -651,6 +771,7 @@ func _on_player_died() -> void:
 	if _death_handled:
 		return
 	_death_handled = true
+	HitFlashFX.reset_hit_stop()
 	_set_player_input(false)
 	var rs: RunStateNode = _ensure_run_state()
 	var summary := {
@@ -661,8 +782,8 @@ func _on_player_died() -> void:
 	}
 	rs.end_run_and_bank_shards(_get_meta_save(), false)
 	if DisplayServer.get_name() != "headless":
-		Engine.time_scale = 0.25
-		await get_tree().create_timer(0.55, true, false, true).timeout
+		Engine.time_scale = 0.35
+		await get_tree().create_timer(0.50, true, false, true).timeout
 		Engine.time_scale = 1.0
 	_overlays.show_game_over(summary)
 
@@ -693,12 +814,14 @@ func _set_player_input(enabled: bool) -> void:
 
 
 func _return_to_lobby() -> void:
+	HitFlashFX.reset_hit_stop()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file(LOBBY_SCENE)
 
 
 func _restart_new_run() -> void:
+	HitFlashFX.reset_hit_stop()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_ensure_run_state().start_new_run(_get_meta_save())
@@ -707,7 +830,7 @@ func _restart_new_run() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if _shop != null and _shop.visible:
+		if (_shop != null and _shop.visible) or (_relic_picker != null and _relic_picker.visible):
 			return
 		get_viewport().set_input_as_handled()
 		if _overlays.is_modal_open():
@@ -718,12 +841,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			_overlays.show_pause()
 
 
-# Public helpers for automated testing & screenshot choreography.
+# Public helpers for automated testing & capture_v3_shots.gd
 func teleport_player(world_pos: Vector3, snap_cam: bool = true) -> void:
 	if _player != null:
 		_player.global_position = world_pos
 	if snap_cam and _camera_rig != null:
 		_camera_rig.snap_to(world_pos)
+
+
+func find_room_by_type(room_type: String) -> RoomInstance3D:
+	for r in _rooms.values():
+		if r is RoomInstance3D and (r as RoomInstance3D).get_room_type() == room_type:
+			return r as RoomInstance3D
+	return null
+
+
+func trigger_boss_fight() -> void:
+	var boss_room: RoomInstance3D = find_room_by_type("BOSS")
+	if boss_room != null:
+		_start_boss_in_room(boss_room)
+
+
+func get_rooms() -> Dictionary:
+	return _rooms
+
+
+func get_current_room() -> RoomInstance3D:
+	return _active_room
 
 
 func get_player() -> Player3D:
@@ -736,6 +880,18 @@ func get_camera_rig() -> ActionCamera3D:
 
 func get_hud() -> CombatHUD:
 	return _hud
+
+
+func get_minimap() -> MinimapHud:
+	return _minimap
+
+
+func get_relic_picker() -> RelicPickerOverlay:
+	return _relic_picker
+
+
+func get_shop() -> ShopOverlay:
+	return _shop
 
 
 func get_boss() -> BossHombreVacio:

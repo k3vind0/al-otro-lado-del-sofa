@@ -6,24 +6,34 @@ const LOBBY_SCENE: String = "res://scenes/lobby_refugio.tscn"
 
 const DEFAULT_PAGES: Array[Dictionary] = [
 	{
-		"path": "res://assets/codex/page_1_caida.png",
-		"title": "I · La Caída bajo la Luna",
-		"text": "Cuando el silencio se volvió pesado en lo alto, los recuerdos descendieron por grietas de piedra. Bajo la casa olvidada nació un laberinto que respira memoria y ceniza.",
+		"path": "res://assets/codex/page_1_fractura.png",
+		"fallback_path": "res://assets/codex/page_1_caida.png",
+		"title": "I · La Fractura de los Cuatro Sellos",
+		"text": "Cuando el mundo de arriba se resquebrajó, los Cuatro Sellos de la Memoria cayeron al abismo. Sin ellos, el pasado se disuelve en piedra y silencio.",
 	},
 	{
-		"path": "res://assets/codex/page_2_hombre_vacio.png",
-		"title": "II · El Hombre Vacío",
-		"text": "Al final de las cámaras aguarda una silueta sin rostro, con el pecho hueco y la corona de bruma. Dicen que devora los nombres de quienes se rinden antes de cruzar la puerta.",
+		"path": "res://assets/codex/page_2_reinos.png",
+		"fallback_path": "res://assets/codex/page_1_caida.png",
+		"title": "II · Los Cuatro Reinos Subterráneos",
+		"text": "Bajo la grieta laten cuatro dominios: las Cavernas del Eco, el Invernadero Sumergido, la Torre del Reloj Roto y el Corazón del Despertar.",
 	},
 	{
-		"path": "res://assets/codex/page_3_errantes.png",
-		"title": "III · Los Tres Errantes",
-		"text": "Nilo, Sera y Bram no cargan coronas ni ejércitos: solo un farol tibio, pólvora vieja y la obstinada voluntad de recordar. Cada descenso les enseña un paso nuevo.",
+		"path": "res://assets/codex/page_3_hombre_vacio.png",
+		"fallback_path": "res://assets/codex/page_2_hombre_vacio.png",
+		"title": "III · El Primer Guardián",
+		"text": "Al final de las Cavernas aguarda El Hombre Vacío: solo el primero de los guardianes. Su pecho hueco devora ecos y sella las puertas del umbral.",
 	},
 	{
-		"path": "res://assets/codex/page_4_pacto.png",
-		"title": "IV · El Pacto de la Forja",
-		"text": "Quien cae pierde el oro y las armas, pero jamás los Fragmentos de Memoria. Regresa al Refugio, aviva el yunque de Marek y vuelve a descender más fuerte.",
+		"path": "res://assets/codex/page_4_errantes.png",
+		"fallback_path": "res://assets/codex/page_3_errantes.png",
+		"title": "IV · Los Tres Errantes",
+		"text": "Nilo, Sera y Bram descienden por pasajes que cambian en cada incursión. Cada caída borra su camino, mas nunca lo aprendido en la sombra.",
+	},
+	{
+		"path": "res://assets/codex/page_5_pacto.png",
+		"fallback_path": "res://assets/codex/page_4_pacto.png",
+		"title": "V · El Pacto de la Forja Eterna",
+		"text": "Forja los Fragmentos de Memoria en el Refugio, sella Pactos del Eco entre pisos y abre paso hacia los reinos que aguardan más allá del Vacío.",
 	},
 ]
 
@@ -58,24 +68,27 @@ func _load_codex_pages() -> Array[Dictionary]:
 	for p in DEFAULT_PAGES:
 		pages.append(p.duplicate())
 
-	if ClassDB.class_exists("StringsEs") or ResourceLoader.exists("res://data/strings_es.gd"):
+	if ResourceLoader.exists("res://data/strings_es.gd"):
 		var s_res: Resource = load("res://data/strings_es.gd")
 		if s_res != null and s_res is GDScript:
 			var constants: Dictionary = (s_res as GDScript).get_script_constant_map()
 			if constants.has("CODEX_PAGES") and constants["CODEX_PAGES"] is Array:
 				var external_pages: Array = constants["CODEX_PAGES"] as Array
-				for i in range(mini(external_pages.size(), pages.size())):
+				var built: Array[Dictionary] = []
+				for i in range(external_pages.size()):
 					var entry: Variant = external_pages[i]
 					if entry is Dictionary:
 						var d := entry as Dictionary
-						if d.has("title"):
-							pages[i]["title"] = String(d["title"])
-						if d.has("text"):
-							pages[i]["text"] = String(d["text"])
-						elif d.has("body"):
-							pages[i]["text"] = String(d["body"])
-						elif d.has("caption"):
-							pages[i]["text"] = String(d["caption"])
+						var img_path: String = String(d.get("image", d.get("path", "")))
+						var fb_path: String = String(pages[i].get("fallback_path", img_path)) if i < pages.size() else img_path
+						built.append({
+							"path": img_path if not img_path.is_empty() else fb_path,
+							"fallback_path": fb_path,
+							"title": String(d.get("title", pages[i]["title"] if i < pages.size() else "")),
+							"text": String(d.get("caption", d.get("text", d.get("body", "")))),
+						})
+				if built.size() >= 4:
+					return built
 	return pages
 
 
@@ -215,6 +228,8 @@ func show_page(idx: int, instant: bool = false) -> void:
 	_current_idx = clampi(idx, 0, _pages.size() - 1)
 	var page: Dictionary = _pages[_current_idx]
 	var tex: Texture2D = UiTheme.load_texture_safe(String(page["path"]))
+	if tex == null and page.has("fallback_path"):
+		tex = UiTheme.load_texture_safe(String(page["fallback_path"]))
 	_page_tex_rect.texture = tex
 	_title_lbl.text = String(page["title"])
 	_body_lbl.text = String(page["text"])
@@ -255,7 +270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		_finish_codex()
-	elif event.is_action_pressed("dodge") or event.is_action_pressed("ui_right"):
+	elif event.is_action_pressed("jump") or event.is_action_pressed("ui_right"):
 		get_viewport().set_input_as_handled()
 		_next_page()
 	elif event.is_action_pressed("ui_left"):

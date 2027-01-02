@@ -8,12 +8,13 @@ var failed: int = 0
 
 func _initialize() -> void:
 	await process_frame
-	print("=== UMBRA v2 HEADLESS TEST SUITE ===")
+	print("=== UMBRA v3 HEADLESS TEST SUITE ===")
 
 	var suites: Array[String] = [
 		"res://tests/test_core_and_camera.gd",
 		"res://tests/test_ui_layout.gd",
 		"res://tests/test_gameplay_systems.gd",
+		"res://tests/test_v3_regressions.gd",
 		"res://tests/test_world_integration.gd",
 	]
 

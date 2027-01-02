@@ -14,7 +14,9 @@ var _shield_box: HBoxContainer
 var _shield_regen_bar: ProgressBar
 var _gold_lbl: Label
 var _shards_lbl: Label
+var _relics_box: HBoxContainer
 var _companion_badge: PanelContainer
+var _minimap_holder: Control
 
 var _boss_panel: PanelContainer
 var _boss_name_lbl: Label
@@ -187,6 +189,14 @@ func _build_top_left(parent: Control) -> void:
 	_shards_lbl = UiTheme.make_label("0", 14, UiTheme.VIOLET_SHARD)
 	shard_h.add_child(_shards_lbl)
 
+	# Compact active Relics icon strip below top-left vitals card.
+	_relics_box = HBoxContainer.new()
+	_relics_box.name = "RelicsStrip"
+	_relics_box.add_theme_constant_override("separation", 5)
+	_relics_box.position = Vector2(0, 108)
+	_relics_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(_relics_box)
+
 
 func _build_top_right(parent: Control) -> void:
 	var tr_box := VBoxContainer.new()
@@ -200,8 +210,15 @@ func _build_top_right(parent: Control) -> void:
 	pause_pill.add_theme_stylebox_override("panel", UiTheme.make_panel_style(0.76, UiTheme.BRONZE_DARK, 6))
 	pause_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr_box.add_child(pause_pill)
-	var pause_lbl := UiTheme.make_label("Esc · Pausa  |  Q · Arma", 13, UiTheme.PARCHMENT_DIM)
+	var pause_lbl := UiTheme.make_label("Esc · Pausa  |  Espacio · Saltar  |  Shift · Esquivar", 12, UiTheme.PARCHMENT_DIM)
 	pause_pill.add_child(pause_lbl)
+
+	_minimap_holder = Control.new()
+	_minimap_holder.name = "MinimapSlot"
+	_minimap_holder.custom_minimum_size = Vector2(228, 196)
+	_minimap_holder.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_minimap_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_box.add_child(_minimap_holder)
 
 	_companion_badge = PanelContainer.new()
 	_companion_badge.add_theme_stylebox_override("panel", UiTheme.make_panel_style(0.84, UiTheme.TEAL_RUNE, 6))
@@ -528,6 +545,43 @@ func set_prompt(text: String) -> void:
 
 func set_companion_active(is_active: bool) -> void:
 	_companion_badge.visible = is_active
+
+
+func mount_minimap(minimap_ctrl: Control) -> void:
+	if _minimap_holder == null or minimap_ctrl == null:
+		return
+	for ch in _minimap_holder.get_children():
+		ch.queue_free()
+	minimap_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_minimap_holder.add_child(minimap_ctrl)
+
+
+func update_relics(relic_ids: Array, relic_lookup: Callable = Callable()) -> void:
+	if _relics_box == null:
+		return
+	for ch in _relics_box.get_children():
+		ch.queue_free()
+	for raw_id in relic_ids:
+		var rid: String = String(raw_id)
+		var icon_path: String = "res://assets/ui/relic_%s.png" % rid
+		var border_col: Color = UiTheme.TEAL_RUNE
+		if relic_lookup.is_valid():
+			var info: Variant = relic_lookup.call(rid)
+			if info is Dictionary:
+				var d := info as Dictionary
+				icon_path = String(d.get("icon_path", icon_path))
+				border_col = d.get("color", border_col) as Color
+		var frame := PanelContainer.new()
+		frame.custom_minimum_size = Vector2(30, 30)
+		frame.add_theme_stylebox_override("panel", UiTheme.make_box(Color("#14111a", 0.90), border_col, 1, 5, 2, 2))
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon := TextureRect.new()
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture = UiTheme.load_texture_safe(icon_path)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(icon)
+		_relics_box.add_child(frame)
 
 
 func show_boss_bar(boss_name: String, ratio: float = 1.0) -> void:

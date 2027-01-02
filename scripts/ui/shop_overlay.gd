@@ -6,6 +6,7 @@ extends CanvasLayer
 signal closed
 signal buy_meta_upgrade(upgrade_key: String)
 signal buy_dungeon_action(action_key: String)
+signal custom_action_chosen(action_key: String)
 
 var _mode: String = "lobby"
 var _root: Control
@@ -99,7 +100,7 @@ func open_lobby_shop(shards: int, rows: Array[Dictionary]) -> void:
 func open_dungeon_shop(gold: int, rows: Array[Dictionary]) -> void:
 	_mode = "dungeon"
 	_title_lbl.text = "CAMPAMENTO DE MAREK · MAZMORRA"
-	_subtitle_lbl.text = "«Afina tu acero antes del puente abisal. Aquí manda el oro.»"
+	_subtitle_lbl.text = "«Afina tu acero antes del siguiente umbral. Aquí manda el oro.»"
 	_currency_lbl.text = "● %d Oro" % gold
 	_currency_lbl.add_theme_color_override("font_color", UiTheme.GOLD_COIN)
 	_populate_rows(rows, false)
@@ -110,7 +111,49 @@ func open_dungeon_shop(gold: int, rows: Array[Dictionary]) -> void:
 		_close_btn.grab_focus.call_deferred()
 
 
-func _populate_rows(rows: Array[Dictionary], is_meta: bool) -> void:
+func open_taro_shop(gold: int, rows: Array[Dictionary]) -> void:
+	_mode = "taro"
+	_title_lbl.text = "MERCADER TARO · BAZAR ERRANTE"
+	_subtitle_lbl.text = "«¡Reliquias, acero y pociones rescatadas del abismo! Hoy pago barato.»"
+	_currency_lbl.text = "● %d Oro" % gold
+	_currency_lbl.add_theme_color_override("font_color", UiTheme.GOLD_COIN)
+	_populate_rows(rows, false, true)
+	visible = true
+	if _first_btn != null:
+		_first_btn.grab_focus.call_deferred()
+	else:
+		_close_btn.grab_focus.call_deferred()
+
+
+func open_oracle_pact(greeting: String, rows: Array[Dictionary]) -> void:
+	_mode = "oracle"
+	_title_lbl.text = "EL ORÁCULO DE CENIZA · PACTO"
+	_subtitle_lbl.text = greeting
+	_currency_lbl.text = "✦ GRATIS · RIESGO"
+	_currency_lbl.add_theme_color_override("font_color", UiTheme.VIOLET_SHARD)
+	_populate_rows(rows, false, true, true)
+	visible = true
+	if _first_btn != null:
+		_first_btn.grab_focus.call_deferred()
+	else:
+		_close_btn.grab_focus.call_deferred()
+
+
+func open_statue_blessing(gold: int, rows: Array[Dictionary]) -> void:
+	_mode = "statue"
+	_title_lbl.text = "ESTATUA DEL ECO ANTIGUO"
+	_subtitle_lbl.text = "«Deposita tu tributo dorado en el cáliz. Tu definitiva despertará su bendición.»"
+	_currency_lbl.text = "● %d Oro" % gold
+	_currency_lbl.add_theme_color_override("font_color", UiTheme.GOLD_COIN)
+	_populate_rows(rows, false, true)
+	visible = true
+	if _first_btn != null:
+		_first_btn.grab_focus.call_deferred()
+	else:
+		_close_btn.grab_focus.call_deferred()
+
+
+func _populate_rows(rows: Array[Dictionary], is_meta: bool, use_custom_signal: bool = false, is_free_pact: bool = false) -> void:
 	for child in _items_box.get_children():
 		child.queue_free()
 	_first_btn = null
@@ -146,11 +189,13 @@ func _populate_rows(rows: Array[Dictionary], is_meta: bool) -> void:
 
 		info_v.add_child(UiTheme.make_label(desc, 13, UiTheme.PARCHMENT_DIM))
 
-		var max_word: String = "MÁXIMO" if is_meta else "LLENO"
-		var btn_label: String = max_word if maxed else (("%d ◆" if is_meta else "%d Oro") % cost)
-		var btn := UiTheme.make_button(btn_label, Vector2(138, 38), 14)
+		var max_word: String = "MÁXIMO" if is_meta else ("HECHO" if is_free_pact else "LLENO")
+		var btn_label: String = max_word if maxed else (String(row.get("btn_text", "ACEPTAR")) if is_free_pact else (("%d ◆" if is_meta else "%d Oro") % cost))
+		var btn := UiTheme.make_button(btn_label, Vector2(150, 38), 14)
 		btn.disabled = (not can_buy) or maxed
-		if is_meta:
+		if use_custom_signal:
+			btn.pressed.connect(func() -> void: custom_action_chosen.emit(rkey))
+		elif is_meta:
 			btn.pressed.connect(func() -> void: buy_meta_upgrade.emit(rkey))
 		else:
 			btn.pressed.connect(func() -> void: buy_dungeon_action.emit(rkey))

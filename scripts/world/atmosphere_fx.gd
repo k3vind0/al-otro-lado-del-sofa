@@ -29,8 +29,10 @@ static func build_dark_environment(
 	env.glow_hdr_threshold = 1.05
 
 	env.ssao_enabled = true
-	env.ssao_radius = 1.35
-	env.ssao_intensity = 1.45
+	env.ssao_radius = 1.55
+	env.ssao_intensity = 1.85
+	env.ssao_power = 1.45
+	env.ssao_light_affect = 0.25
 
 	env.fog_enabled = true
 	env.fog_light_color = fog_color

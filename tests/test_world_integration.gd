@@ -1,6 +1,6 @@
 extends RefCounted
-## Boots both Lobby and seamless Chapter 1 Dungeon scenes headless and verifies
-## player, camera, HUD, pedestals, Marek, Vela, boss battle, and Chapter 2 portal unlock.
+## Boots both Lobby and procedural v3 Chapter 1 Dungeon scenes headless and verifies
+## hero switching, 1-1..1-5 generation, minimap, relic picker, boss fight & Cap.2 portal unlock.
 
 
 func run_suite(t: SceneTree) -> bool:
@@ -22,7 +22,7 @@ func run_suite(t: SceneTree) -> bool:
 	await t.process_frame
 	await t.process_frame
 
-	# 2. Boot seamless Chapter 1 Dungeon scene
+	# 2. Boot procedural v3 Chapter 1 Dungeon scene (starts on 1-1)
 	var dung_scene: PackedScene = load("res://scenes/cap1_mazmorra.tscn") as PackedScene
 	var dung := dung_scene.instantiate() as Node3D
 	t.root.add_child(dung)
@@ -30,18 +30,23 @@ func run_suite(t: SceneTree) -> bool:
 	await t.process_frame
 
 	t.assert_true(dung.call("get_player") != null, "dungeon has Player3D")
-	t.assert_true(dung.call("get_camera_rig") != null, "dungeon has ActionCamera3D")
-	t.assert_true(dung.call("get_vela") != null, "dungeon has Companion Vela")
-	var portal := dung.call("get_cap2_portal") as DungeonGate3D
-	t.assert_true(portal != null and not portal.is_active, "Cap2 portal starts locked")
+	t.assert_true(dung.call("get_minimap") != null, "dungeon has MinimapHud")
+	t.assert_true(dung.call("get_relic_picker") != null, "dungeon has RelicPickerOverlay")
+	var rooms: Dictionary = dung.call("get_rooms") as Dictionary
+	t.assert_true(rooms.size() >= 6, "procedural 1-1 generated >= 6 rooms (got %d)" % rooms.size())
 
-	# Trigger R6 boss fight and defeat El Hombre Vacío
-	dung.call("activate_boss_fight")
+	# Build 1-5 Boss Floor, trigger boss, defeat El Hombre Vacío -> Cap.2 portal opens!
+	dung.call("build_subchapter", 5, 2027)
+	await t.process_frame
+	await t.process_frame
+	var portal := dung.call("get_cap2_portal") as DungeonGate3D
+	t.assert_true(portal != null and not portal.is_active, "1-5 Cap2 portal starts locked")
+	dung.call("trigger_boss_fight")
 	await t.process_frame
 	var boss := dung.call("get_boss") as BossHombreVacio
-	t.assert_true(boss != null, "boss spawned in R6 Sanctum")
+	t.assert_true(boss != null, "boss spawned on floor 1-5")
 	if boss != null:
-		boss.take_damage(boss.max_hp + 50.0)
+		boss.take_damage(boss.max_hp + 100.0)
 		await t.process_frame
 		await t.process_frame
 	t.assert_true(portal != null and portal.is_active, "Cap2 portal unlocks after boss defeat")

@@ -251,7 +251,7 @@ func _build_ui() -> void:
 	bot_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(bot_spacer)
 
-	var hint := UiTheme.make_label("WASD · Ratón / Mando  |  Espacio Esquivar  |  E / Click Der. Definitiva", 13, Color(UiTheme.PARCHMENT_DIM.r, UiTheme.PARCHMENT_DIM.g, UiTheme.PARCHMENT_DIM.b, 0.78))
+	var hint := UiTheme.make_label("WASD · Ratón / Mando  |  Espacio Saltar  |  Shift Esquivar  |  E / Click Der. Definitiva", 13, Color(UiTheme.PARCHMENT_DIM.r, UiTheme.PARCHMENT_DIM.g, UiTheme.PARCHMENT_DIM.b, 0.78))
 	vbox.add_child(hint)
 
 

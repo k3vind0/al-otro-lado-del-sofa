@@ -227,6 +227,7 @@ func show_game_over(summary: Dictionary) -> void:
 func show_chapter_victory(summary: Dictionary) -> void:
 	var next_chap: int = int(summary.get("next_chapter", 2))
 	var weapons_text: String = String(summary.get("weapons_text", "Pistola de Chispa ★"))
+	var relics_text: String = String(summary.get("relics_text", "Ninguno"))
 	var gold: int = int(summary.get("gold", 0))
 	var shards: int = int(summary.get("shards_earned", 0))
 	var max_hp: int = int(summary.get("max_hp", 3))
@@ -236,6 +237,7 @@ func show_chapter_victory(summary: Dictionary) -> void:
 
 	var stats: Array[String] = [
 		"Armas conservadas para Cap. %d: %s" % [next_chap, weapons_text],
+		"Pactos del Eco: %s" % relics_text,
 		"Estado transferido: %d Vida · %d Escudo · %d Oro" % [max_hp, max_shield, gold],
 		"Compañera Vela: %s  ·  Abatidos: %d" % [("Rescatada y lista" if companion else "No reclutada"), kills],
 		"Fragmentos de Memoria asegurados: +%d ◆" % shards,

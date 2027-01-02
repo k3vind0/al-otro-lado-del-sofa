@@ -76,7 +76,7 @@ func run_suite(t: SceneTree) -> bool:
 
 	# 3. HeroDB & WeaponDB completeness + chest roll sanity.
 	t.assert_eq(HeroDB.get_all_ids().size(), 3, "3 heroes defined")
-	t.assert_eq(WeaponDB.get_all_ids().size(), 7, "7 weapons defined")
+	t.assert_eq(WeaponDB.get_all_ids().size(), 9, "9 weapons defined")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
 	for i in range(25):

@@ -46,6 +46,16 @@ const SFX_ALIASES: Dictionary = {
 	"book_page": "sfx_book_page",
 	"door_seal": "sfx_door_seal",
 	"door_open": "sfx_door_open",
+	"jump": "sfx_jump",
+	"land": "sfx_land",
+	"seismic_land": "sfx_seismic_land",
+	"barrel_explode": "sfx_barrel_explode",
+	"crate_break": "sfx_crate_break",
+	"crystal_chain": "sfx_crystal_chain",
+	"lanza_rayo": "sfx_lanza_rayo",
+	"grimorio_eco": "sfx_grimorio_eco",
+	"relic_pick": "sfx_relic_pick",
+	"statue_blessing": "sfx_statue_blessing",
 }
 
 var _is_headless: bool = false
