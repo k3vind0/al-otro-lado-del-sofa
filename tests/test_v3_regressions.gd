@@ -8,6 +8,7 @@ func run_suite(t: SceneTree) -> bool:
 	await test_combat_room_locks_rear_and_exit_doors_until_cleared(t)
 	await test_jump_parabola_and_never_clips_below_floor(t)
 	await test_procedural_subchapters_1_1_to_1_5_and_relic_synergies(t)
+	await test_entering_combat_room_via_trigger_spawns_mobs_and_unlocks_on_clear(t)
 	return true
 
 
@@ -192,3 +193,64 @@ func test_procedural_subchapters_1_1_to_1_5_and_relic_synergies(t: SceneTree) ->
 		n.queue_free()
 	await t.process_frame
 	meta.reset_save(true)
+
+
+func test_entering_combat_room_via_trigger_spawns_mobs_and_unlocks_on_clear(t: SceneTree) -> void:
+	# Exact live-play regression test: RoomInstance3D seals doors BEFORE emitting room_entered!
+	var dung_scene: PackedScene = load("res://scenes/cap1_mazmorra.tscn") as PackedScene
+	var dung := dung_scene.instantiate() as Node3D
+	t.root.add_child(dung)
+	await t.process_frame
+	await t.process_frame
+
+	dung.call("build_subchapter", 1, 1337)
+	await t.physics_frame
+	await t.physics_frame
+
+	var c_room := dung.call("find_room_by_type", "COMBAT") as RoomInstance3D
+	t.assert_true(c_room != null, "1-1 has COMBAT room for trigger regression")
+	if c_room != null:
+		c_room.call("_deferred_handle_player_entry")
+		await t.process_frame
+		await t.physics_frame
+		t.assert_true(c_room.is_sealed(), "COMBAT room seals all doors on player entry")
+		var spawned: Array = (dung.call("get_active_enemies") as Array).duplicate()
+		t.assert_true(spawned.size() >= 3, "entering sealed COMBAT room via trigger spawns >= 3 mobs (got %d)" % spawned.size())
+
+		var count_before: int = (dung.call("get_active_enemies") as Array).size()
+		dung.call("_on_room_entered", c_room)
+		await t.process_frame
+		t.assert_eq((dung.call("get_active_enemies") as Array).size(), count_before, "re-entering combat room does not duplicate wave")
+
+		var safety: int = 0
+		while not c_room.is_cleared() and safety < 5:
+			safety += 1
+			var list_now: Array = (dung.call("get_active_enemies") as Array).duplicate()
+			if list_now.is_empty():
+				break
+			for e in list_now:
+				if is_instance_valid(e) and e is EnemyBase3D:
+					(e as EnemyBase3D).take_damage(9999.0)
+			await t.process_frame
+			await t.process_frame
+		t.assert_true(c_room.is_cleared(), "COMBAT room marks cleared after defeating all waves")
+		t.assert_true(not c_room.is_sealed(), "portcullises reopen cleanly after defeating all waves")
+
+	dung.call("build_subchapter", 5, 2029)
+	await t.physics_frame
+	await t.physics_frame
+	var b_room := dung.call("find_room_by_type", "BOSS") as RoomInstance3D
+	t.assert_true(b_room != null, "1-5 has BOSS room for trigger regression")
+	if b_room != null:
+		b_room.call("_deferred_handle_player_entry")
+		await t.process_frame
+		await t.physics_frame
+		t.assert_true(b_room.is_sealed(), "BOSS room seals door on real trigger entry")
+		t.assert_true(dung.call("get_boss") != null, "BOSS El Hombre Vacio spawns on real trigger entry")
+
+	var autoload_rs := t.root.get_node_or_null("RunState") as RunStateNode
+	if autoload_rs != null:
+		autoload_rs.sub_chapter = 1
+	dung.queue_free()
+	await t.process_frame
+	await t.process_frame

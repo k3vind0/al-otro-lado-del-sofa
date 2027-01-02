@@ -25,6 +25,7 @@ var _floor_data: Dictionary = {}
 var _rooms: Dictionary = {} # room_id -> RoomInstance3D
 var _active_room: RoomInstance3D = null
 var _active_enemies: Array[EnemyBase3D] = []
+var _started_combat_rooms: Dictionary = {}
 var _room_waves_left: int = 0
 var _active_combat_room_id: String = ""
 var _active_marek: NpcMarek
@@ -224,6 +225,7 @@ func _clear_floor() -> void:
 			e.queue_free()
 	_active_enemies.clear()
 	_rooms.clear()
+	_started_combat_rooms.clear()
 	_boss = null
 	_cap2_portal = null
 	_floor_portal = null
@@ -364,7 +366,7 @@ func _on_room_entered(room: RoomInstance3D) -> void:
 		_minimap.set_room_state(room.get_room_id(), true, room.is_cleared())
 
 	var rtype: String = room.get_room_type()
-	if rtype == "COMBAT" and not room.is_cleared() and not room.is_sealed():
+	if rtype == "COMBAT" and not room.is_cleared() and not _started_combat_rooms.has(room.get_room_id()):
 		_start_room_combat(room)
 	elif rtype == "BOSS" and not room.is_cleared() and not _boss_defeated_flag:
 		_start_boss_in_room(room)
@@ -382,13 +384,19 @@ func _on_room_cleared(room: RoomInstance3D) -> void:
 
 
 func _start_room_combat(room: RoomInstance3D) -> void:
-	room.seal_all_doors()
+	_started_combat_rooms[room.get_room_id()] = true
+	if not room.is_sealed():
+		room.seal_all_doors(true)
 	_active_combat_room_id = room.get_room_id()
 	var rdata: Dictionary = room.get_room_data()
 	var sub_ch: int = _ensure_run_state().sub_chapter
 	var wave_count: int = int(rdata.get("wave_count", 1 if sub_ch == 1 else 2))
 	_room_waves_left = maxi(0, wave_count - 1)
 	_spawn_wave_for_room(room, rdata, false)
+	if _active_enemies.is_empty():
+		room.mark_cleared()
+		_active_combat_room_id = ""
+		return
 	_hud.show_room_banner("¡EMBOSCADA! · Rejas selladas", 1.8)
 
 
@@ -473,7 +481,8 @@ func _on_enemy_died(enemy: EnemyBase3D, _world_pos: Vector3) -> void:
 func _start_boss_in_room(room: RoomInstance3D) -> void:
 	if _boss != null and is_instance_valid(_boss):
 		return
-	room.seal_all_doors()
+	if not room.is_sealed():
+		room.seal_all_doors(true)
 	_active_room = room
 	if has_node("/root/AudioManager"):
 		get_node("/root/AudioManager").call("play_bgm", "bgm_boss_hombre_vacio", 1.1)
