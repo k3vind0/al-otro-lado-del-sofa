@@ -1,15 +1,25 @@
-# Al otro lado del Sofá
+# UMBRA: El Umbral del Vacío
 
-Videojuego cooperativo **2.5D diorama artesanal** (en fase de diseño).
+Action-roguelike 3D atmosférico en **Godot 4.8 (Forward+)** con modelos 3D estilizados en **Blender 5.3**, códice ilustrado de jeroglíficos y banda sonora/SFX oscuros.
 
-En una tarde de lluvia interminable, una gota de tinta despierta un cuaderno de dibujos olvidado bajo la cama y te mete en un reino hecho de mantas, cartón, cinta y pinzas.
+## Características
+- **Menú Principal 3D en vivo** con puerta rúnica iluminada por antorchas y ascuas flotantes.
+- **Códice del Umbral** (4 páginas ilustradas con trazos tipo jeroglífico sobre pergamino y revelado animado de tinta).
+- **El Refugio (Lobby 3D caminable):** elige entre **Nilo**, **Sera** o **Bram** en sus pedestales, mejora atributos permanentes con Fragmentos de Memoria en la forja de **Marek**, prueba tus armas y Definitiva en el maniquí, y cruza el portón rúnico.
+- **Capítulo I continuo (6 salas sin costuras):** Entrada → Sala de Antorchas → Galería de Cristales (**Vela** rescatable) → Fragua de **Marek** → Puente del Abismo → Santuario del Vacío (**El Hombre Vacío**, jefe de 3 fases + drop legendario **Revólver del Vacío** + Portal al Capítulo II).
+- **Bucle Roguelike real:** 3 Vida + 3 Escudo con regeneración, dodge-roll con i-frames, 7 armas 3D con cofres aleatorios y mejora por estrellas (★/★★/★★★), 3 Definitivas estilo Valorant, muerte permanente con persistencia de Fragmentos, y transferencia intacta hacia el Capítulo II.
 
-## Estado actual
-- Fase: **Idea y diseño** (antes de arquitectura y primer prototipo jugable).
-- Dirección técnica prevista: **Godot 4.8** (escenas 3D ligeras + `Sprite3D` estilo recorte *stop-motion*) y **Blender 5.3** para las habitaciones-maqueta.
-- Multijugador previsto: cooperativo local en pantalla compartida primero, escalable a online en fases posteriores.
+## Controles
+- **Moverse:** `WASD` / Flechas / Stick Izquierdo
+- **Apuntar / Disparar:** Ratón + Click Izquierdo / Stick Derecho + `RT`
+- **Esquivar (i-frames):** `Espacio` / Botón `A`
+- **Habilidad Definitiva (100%):** `E` / Click Derecho / `RB`
+- **Interactuar (Cofres, NPCs, Pedestales, Portal):** `F` / Botón `X`
+- **Cambiar arma:** `Q` / Rueda del Ratón / `1` / `2` / `LB`
+- **Pausa / Saltar Códice:** `Esc` / `Start`
 
-## Próximos pasos
-1. Aprobar documento de diseño del juego y del primer prototipo vertical.
-2. Instalar en `.agents/skills/` las skills seleccionadas de GitHub (verificando licencia y seguridad).
-3. Construir el primer prototipo: 1 habitación-caja, 2 recortes, 1 solapa doblable, 1 pegatina de rebote y 1 enemigo de pinzas.
+## Verificación automática
+```powershell
+& "C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --headless --path . --import
+& "C:\Tools\Godot\Godot_v4.8-stable_win64_console.exe" --headless --path . --script res://tests/run_tests.gd
+```
