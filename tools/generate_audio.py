@@ -1763,6 +1763,297 @@ def build_sfx_door_open() -> np.ndarray:
     return remove_dc(fade_edges(out, 4.0, 85.0, sr))
 
 
+# --- v3 New SFX (Jump, Landing, Seismic, Hazards, Weapons, Relics, Statue) ---
+
+def build_sfx_jump() -> np.ndarray:
+    """Agile leather boot push-off scuff + rising cloth whoosh."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3001)
+    n = int(0.24 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    # Crisp stone push-off scuff
+    scuff = filt(rng.standard_normal(n), "bandpass", (420.0, 2200.0), sr, order=2) * np.exp(-t / 0.024) * 0.65
+    # Compact body spring lift (subtle muted low thump, NOT cartoon boing!)
+    f = 95.0 + 75.0 * (1.0 - np.exp(-t / 0.06))
+    body = np.sin(2.0 * math.pi * np.cumsum(f) / sr) * np.exp(-t / 0.048) * 0.42
+    # Rising cloak cloth rush
+    nz = pink_noise(n, rng)
+    fc = 520.0 + 1850.0 * np.clip(t / 0.16, 0.0, 1.0) ** 0.9
+    cloth = time_varying_svf(nz, fc, q=1.5, sr=sr, mode="bp")
+    cloth *= np.sin(math.pi * np.clip(t / 0.21, 0.0, 1.0)) ** 1.35 * 0.85
+    flutter = filt(rng.standard_normal(n), "bandpass", (1900.0, 5800.0), sr, order=2)
+    flutter *= np.sin(math.pi * np.clip(t / 0.20, 0.0, 1.0)) ** 1.5 * 0.22
+    st = pan_stereo(soft_sat(scuff + body + cloth + flutter, 1.45), 0.0)
+    return remove_dc(fade_edges(st, 1.5, 24.0, sr))
+
+
+def build_sfx_land() -> np.ndarray:
+    """Dry firm double-boot landing thud on dungeon flagstones."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3002)
+    n = int(0.28 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Primary heel/sole stone thump + tiny 18ms second boot offset
+    for dt, amp, p in [(0.0, 1.0, -0.14), (0.019, 0.56, 0.16)]:
+        idx = int(dt * sr)
+        tt = np.arange(n - idx) / sr
+        f = 48.0 + 96.0 * np.exp(-tt / 0.022)
+        thud = np.sin(2.0 * math.pi * np.cumsum(f) / sr) * np.exp(-tt / 0.048) * 0.95
+        slab = filt(pink_noise(len(tt), rng), "bandpass", (180.0, 1150.0), sr, order=2) * np.exp(-tt / 0.024) * 0.72
+        grit = filt(rng.standard_normal(len(tt)), "bandpass", (1400.0, 5200.0), sr, order=2) * np.exp(-tt / 0.016) * 0.26
+        buf[idx:] += pan_stereo(soft_sat(thud + slab + grit, 1.85) * amp, p)
+    # Tiny leather/cloak settle
+    cloth = filt(pink_noise(n, rng), "bandpass", (650.0, 2600.0), sr, order=2) * np.exp(-t / 0.055) * 0.16
+    buf += pan_stereo(cloth, 0.0)
+    out = _reverb_sfx(buf, decay_s=0.22, dur_s=0.30, wet=0.14, bright=0.34, seed=302)[:int(0.30 * sr)]
+    return remove_dc(fade_edges(out, 0.4, 24.0, sr))
+
+
+def build_sfx_seismic_land() -> np.ndarray:
+    """Resonant seismic shockwave impact for the Salto Sísmico relic."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3003)
+    n = int(1.00 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Monumental shockwave sub drop
+    f_sub = 28.0 + 128.0 * np.exp(-t / 0.052)
+    sub = np.sin(2.0 * math.pi * np.cumsum(f_sub) / sr) * np.exp(-t / 0.28) * 1.25
+    # Stone slab fracture + expanding ground wave
+    crack = filt(rng.standard_normal(n), "bandpass", (380.0, 5800.0), sr, order=2) * np.exp(-t / 0.036) * 0.92
+    quake = filt(brown_noise(n, rng), "lowpass", 260.0, sr, order=3) * np.exp(-t / 0.36) * 0.90
+    # Subtle runic earth-ring resonance
+    rune = (np.sin(2.0 * math.pi * 110.0 * t) * np.exp(-t / 0.24) * 0.28
+            + np.sin(2.0 * math.pi * 164.8 * t) * np.exp(-t / 0.18) * 0.18)
+    buf += pan_stereo(soft_sat(sub + crack + quake + rune, 2.15) * 0.85, 0.0)
+    # Cascading loose stone pebbles
+    for _ in range(22):
+        pos = int(rng.uniform(0.04, 0.72) * sr)
+        ml = int(rng.uniform(0.010, 0.042) * sr)
+        if pos + ml >= n:
+            continue
+        rt = np.arange(ml) / sr
+        rf = rng.uniform(280.0, 2100.0)
+        rk = filt(rng.standard_normal(ml), "bandpass", (rf * 0.7, rf * 1.9), sr, order=2)
+        rk *= np.exp(-rt / (ml * 0.28)) * rng.uniform(0.10, 0.30)
+        buf[pos:pos + ml] += pan_stereo(rk, rng.uniform(-0.85, 0.85))
+    out = _reverb_sfx(buf, decay_s=0.82, dur_s=1.05, wet=0.30, bright=0.32, seed=303)[:int(1.08 * sr)]
+    return remove_dc(fade_edges(out, 0.4, 72.0, sr))
+
+
+def build_sfx_barrel_explode() -> np.ndarray:
+    """Heavy volcanic powder-keg blast: wood splinter + booming fire wave."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3004)
+    n = int(1.12 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Igniting blast transient
+    crack = filt(rng.standard_normal(n), "bandpass", (360.0, 9600.0), sr, order=2) * np.exp(-t / 0.036) * 0.98
+    # Massive volcanic magma bass boom
+    f_sub = 30.0 + 150.0 * np.exp(-t / 0.048)
+    sub = np.sin(2.0 * math.pi * np.cumsum(f_sub) / sr) * np.exp(-t / 0.28) * 1.25
+    # Roaring flame bandpass bloom
+    nz = pink_noise(n, rng)
+    fc = 240.0 + 1450.0 * np.exp(-((t - 0.07) / 0.16) ** 2)
+    fire = time_varying_svf(nz, fc, q=1.1, sr=sr, mode="bp") * np.exp(-t / 0.34) * 1.15
+    buf += pan_stereo(soft_sat(crack + sub + fire, 2.35) * 0.88, 0.0)
+    # Splintering oak wood shards & crackling embers scattering in stereo
+    for _ in range(18):
+        pos = int(rng.uniform(0.02, 0.62) * sr)
+        ml = int(rng.uniform(0.014, 0.048) * sr)
+        if pos + ml >= n:
+            continue
+        wt = np.arange(ml) / sr
+        wf = rng.uniform(320.0, 1450.0)
+        wood = (np.sin(2.0 * math.pi * wf * wt) * 0.45
+                + filt(rng.standard_normal(ml), "bandpass", (wf * 0.8, wf * 2.6), sr, order=2) * 0.72)
+        wood *= np.exp(-wt / 0.012) * rng.uniform(0.14, 0.36)
+        buf[pos:pos + ml] += pan_stereo(wood, rng.uniform(-0.88, 0.88))
+    for _ in range(18):
+        pos = int(rng.uniform(0.08, 0.88) * sr)
+        ml = int(rng.uniform(0.005, 0.015) * sr)
+        if pos + ml >= n:
+            continue
+        eb = filt(rng.standard_normal(ml), "bandpass", (2600.0, 8800.0), sr, order=2)
+        eb *= np.exp(-np.arange(ml) / (ml * 0.24)) * rng.uniform(0.10, 0.26)
+        buf[pos:pos + ml] += pan_stereo(eb, rng.uniform(-0.8, 0.8))
+    out = _reverb_sfx(buf, decay_s=0.85, dur_s=1.08, wet=0.30, bright=0.38, seed=304)[:int(1.18 * sr)]
+    return remove_dc(fade_edges(out, 0.3, 80.0, sr))
+
+
+def build_sfx_crate_break() -> np.ndarray:
+    """Dry crunchy wooden crate smash with tumbling plank splinters."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3005)
+    n = int(0.46 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Main wood fracture snap
+    snap = filt(rng.standard_normal(n), "bandpass", (520.0, 6200.0), sr, order=2) * np.exp(-t / 0.020) * 0.95
+    hollow = (np.sin(2.0 * math.pi * 195.0 * t) * np.exp(-t / 0.042) * 0.65
+              + np.sin(2.0 * math.pi * 340.0 * t) * np.exp(-t / 0.028) * 0.42)
+    buf += pan_stereo(soft_sat(snap + hollow, 1.9), 0.0)
+    # Staggered tumbling wood planks / splinters
+    for i in range(11):
+        pos = int((0.025 + i * 0.032 + rng.uniform(0.0, 0.018)) * sr)
+        ml = int(rng.uniform(0.018, 0.052) * sr)
+        if pos + ml >= n:
+            continue
+        wt = np.arange(ml) / sr
+        wf = rng.uniform(360.0, 1680.0) * (1.0 - 0.14 * (i / 11.0))
+        plank = (np.sin(2.0 * math.pi * wf * wt) * 0.55
+                 + filt(rng.standard_normal(ml), "bandpass", (wf * 0.9, wf * 2.7), sr, order=2) * 0.68)
+        plank *= np.exp(-wt / rng.uniform(0.008, 0.018)) * rng.uniform(0.18, 0.46)
+        buf[pos:pos + ml] += pan_stereo(plank, rng.uniform(-0.75, 0.75))
+    out = _reverb_sfx(buf, decay_s=0.30, dur_s=0.40, wet=0.18, bright=0.45, seed=305)[:int(0.50 * sr)]
+    return remove_dc(fade_edges(out, 0.3, 30.0, sr))
+
+
+def build_sfx_crystal_chain() -> np.ndarray:
+    """Crystalline electric arc jumping across enemies (ringing prism + Tesla snaps)."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3006)
+    n = int(0.68 * sr)
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # 3 staggered crystal-arc hops across stereo field
+    hops = [(0.0, 78, -0.45, 1.0), (0.11, 83, 0.48, 0.85), (0.23, 86, -0.15, 0.72)]
+    for dt, midi, pan_v, amp in hops:
+        idx = int(dt * sr)
+        ml = n - idx
+        ht = np.arange(ml) / sr
+        # Ringing crystal resonator hit
+        ch = synth_crystal_chime(note_hz(midi), ml / sr, sr, rng, amp=0.52 * amp)
+        mix_into(buf, ch * pan_stereo(np.ones(ch.shape[0]), pan_v), idx)
+        # Organic crackling plasma/Tesla discharge burst (NO harsh square beep!)
+        crackle_mod = (0.35 + 0.65 * np.abs(np.sin(2.0 * math.pi * (58.0 + 22.0 * rng.random()) * ht)))
+        arc_nz = filt(rng.standard_normal(ml), "bandpass", (2200.0, 9800.0), sr, order=3)
+        arc = arc_nz * crackle_mod * np.exp(-ht / 0.085) * 0.65 * amp
+        # Swept FM spark zip
+        f_zip = 1250.0 + 2400.0 * np.exp(-ht / 0.038)
+        ph = 2.0 * math.pi * np.cumsum(f_zip) / sr
+        zap = np.sin(ph + 1.8 * np.sin(2.7 * ph) * np.exp(-ht / 0.045)) * np.exp(-ht / 0.072) * 0.42 * amp
+        buf[idx:] += pan_stereo(soft_sat(arc + zap, 1.75), pan_v)
+    out = _reverb_sfx(buf, decay_s=0.45, dur_s=0.60, wet=0.25, bright=0.72, seed=306)[:int(0.74 * sr)]
+    return remove_dc(fade_edges(out, 0.3, 45.0, sr))
+
+
+def build_sfx_lanza_rayo() -> np.ndarray:
+    """High-voltage copper Tesla lance discharge."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3007)
+    n = int(0.42 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    # Ionized air whip-crack transient
+    snap = filt(rng.standard_normal(n), "bandpass", (2200.0, 12000.0), sr, order=3) * np.exp(-t / 0.012) * 0.95
+    # Crisp copper coil FM lightning sweep (smooth metallic bite, zero square wave!)
+    f_arc = 680.0 + 3520.0 * np.exp(-t / 0.036)
+    ph = 2.0 * math.pi * np.cumsum(f_arc) / sr
+    sputter = 1.0 + 0.35 * np.sin(2.0 * math.pi * 88.0 * t)
+    arc = np.sin(ph + 2.1 * np.sin(1.93 * ph) * np.exp(-t / 0.06)) * sputter * np.exp(-t / 0.095) * 0.62
+    # Copper lance ring
+    coil = (np.sin(2.0 * math.pi * 1980.0 * t) * np.exp(-t / 0.14) * 0.24
+            + np.sin(2.0 * math.pi * 3120.0 * t) * np.exp(-t / 0.09) * 0.15)
+    # Tight punchy kick anchoring the shot
+    f_k = 72.0 + 240.0 * np.exp(-t / 0.018)
+    kick = np.sin(2.0 * math.pi * np.cumsum(f_k) / sr) * np.exp(-t / 0.048) * 0.78
+    st = pan_stereo(soft_sat(snap + arc + coil + kick, 1.9), 0.0)
+    out = _reverb_sfx(st, decay_s=0.32, dur_s=0.44, wet=0.20, bright=0.70, seed=307)[:int(0.46 * sr)]
+    return remove_dc(fade_edges(out, 0.2, 30.0, sr))
+
+
+def build_sfx_grimorio_eco() -> np.ndarray:
+    """Resonant arcane pulse of the floating Grimoire of Echoes."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3008)
+    n = int(0.60 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Brief parchment page flutter on cast
+    nz = pink_noise(n, rng)
+    fc = 1100.0 + 2200.0 * np.exp(-((t - 0.045) / 0.055) ** 2)
+    flutter = time_varying_svf(nz, fc, q=1.5, sr=sr, mode="bp") * np.exp(-t / 0.085) * 0.48
+    buf += pan_stereo(flutter, -0.22)
+    # Hypnotic resonant arcane pulse (soft warm sub + hollow glass bell chord D4+A4+F5)
+    f_p = 66.0 + 115.0 * np.exp(-t / 0.045)
+    pulse = np.sin(2.0 * math.pi * np.cumsum(f_p) / sr) * np.exp(-t / 0.16) * 0.65
+    buf += pan_stereo(pulse, 0.0)
+    # Twin echoing harmonic ripples (classic "eco" motif!)
+    for dt, amp, pitch_mul, p in [(0.02, 0.48, 1.0, 0.0), (0.145, 0.26, 1.0, 0.45), (0.27, 0.14, 0.996, -0.45)]:
+        idx = int(dt * sr)
+        ml = n - idx
+        c1 = synth_crystal_chime(note_hz(62) * pitch_mul, ml / sr, sr, rng, amp=amp * 0.72)
+        c2 = synth_crystal_chime(note_hz(69) * pitch_mul, ml / sr, sr, rng, amp=amp * 0.50)
+        c3 = synth_crystal_chime(note_hz(77) * pitch_mul, ml / sr, sr, rng, amp=amp * 0.34)
+        mix_into(buf, (c1 + c2 + c3) * pan_stereo(np.ones(c1.shape[0]), p), idx)
+    # Soft ghostly choir sigh underneath
+    sigh = synth_dark_choir([note_hz(62), note_hz(69)], 0.55, sr, rng, amp=0.22, vowel="oo", att_s=0.04, rel_s=0.35)
+    mix_into(buf, sigh, int(0.015 * sr))
+    out = _reverb_sfx(soft_sat(buf, 1.45), decay_s=0.52, dur_s=0.68, wet=0.28, bright=0.58, seed=308)[:int(0.64 * sr)]
+    return remove_dc(fade_edges(out, 2.0, 48.0, sr))
+
+
+def build_sfx_relic_pick() -> np.ndarray:
+    """Mystical ascending chord when claiming a Pacto del Eco relic."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3009)
+    n = int(1.22 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    buf = np.zeros((n, 2), dtype=np.float64)
+    # Warm dark velvet bass swell anchoring the pact
+    f_b = note_hz(38)  # D2
+    bass = (np.sin(2.0 * math.pi * f_b * t) * 0.65 + 0.25 * np.sin(2.0 * math.pi * f_b * 2.0 * t))
+    bass *= env_adsr(n, 0.08, 0.25, 0.62, 0.55, sr) * 0.52
+    buf += pan_stereo(bass, 0.0)
+    # Ascending mysterious-sacred harp/celesta Pacto arpeggio (D4-F4-A4-C#5-E5-A5)
+    notes = [(62, 0.00, 0.30), (65, 0.075, 0.28), (69, 0.15, 0.32),
+             (73, 0.23, 0.30), (76, 0.31, 0.32), (81, 0.40, 0.36)]
+    for k, (midi, dt, vel) in enumerate(notes):
+        idx = int(dt * sr)
+        tone = synth_celesta(note_hz(midi), 0.85, sr, rng, amp=vel, music_box=(k >= 3))
+        ch = synth_crystal_chime(note_hz(midi + 12), 0.72, sr, rng, amp=vel * 0.36)
+        p = -0.45 + 0.18 * k
+        mix_into(buf, tone * pan_stereo(np.ones(tone.shape[0]), p), idx)
+        mix_into(buf, ch * pan_stereo(np.ones(ch.shape[0]), -p * 0.7), idx + int(0.012 * sr))
+    # Subtle rune-seal shimmer swell
+    sh = time_varying_svf(pink_noise(n, rng), 900.0 + 3400.0 * np.clip(t / 0.75, 0.0, 1.0), q=2.6, sr=sr, mode="bp")
+    sh *= np.sin(math.pi * np.clip(t / 0.92, 0.0, 1.0)) ** 1.4 * 0.14
+    buf += pan_stereo(sh, 0.0)
+    out = _reverb_sfx(soft_sat(buf, 1.35), decay_s=0.82, dur_s=1.08, wet=0.34, bright=0.62, seed=309)[:int(1.28 * sr)]
+    return remove_dc(fade_edges(out, 4.0, 95.0, sr))
+
+
+def build_sfx_statue_blessing() -> np.ndarray:
+    """Deep sacred cathedral bell toll + golden choir halo at the Ancient Statue."""
+    sr = SFX_SR
+    rng = np.random.default_rng(3010)
+    n = int(2.05 * sr)
+    t = np.arange(n, dtype=np.float64) / sr
+    # Warm resonant ancient bronze bell (A2) with harmonious overtones
+    f0 = note_hz(45)
+    partials = [(0.5, 0.55, 1.85), (1.0, 1.0, 1.65), (1.20, 0.42, 1.15),
+                (1.50, 0.52, 1.10), (2.0, 0.45, 0.85), (3.0, 0.22, 0.52), (4.02, 0.10, 0.28)]
+    l = np.zeros(n)
+    r = np.zeros(n)
+    for ratio, a, d in partials:
+        env = np.exp(-t / d) * np.clip(t / 0.004, 0.0, 1.0)
+        l += a * np.sin(2.0 * math.pi * f0 * ratio * t) * env
+        r += a * np.sin(2.0 * math.pi * f0 * ratio * 1.0022 * t + 0.35) * env
+    strike = filt(rng.standard_normal(n), "bandpass", (550.0, 3800.0), sr, order=2) * np.exp(-t / 0.014) * 0.32
+    buf = np.stack([l, r], axis=1) * 0.48 + pan_stereo(strike, 0.0)
+    # Soft sacred choir halo blooming gently behind the bell
+    choir = synth_dark_choir([note_hz(57), note_hz(64), note_hz(69), note_hz(73)],
+                             1.95, sr, rng, amp=0.40, vowel="ah", att_s=0.22, rel_s=0.95)
+    mix_into(buf, choir, int(0.06 * sr))
+    # Faint shimmering blessing chimes
+    for midi, dt in [(76, 0.24), (81, 0.38), (85, 0.54)]:
+        ch = synth_celesta(note_hz(midi), 1.15, sr, rng, amp=0.18)
+        mix_into(buf, ch, int(dt * sr))
+    out = _reverb_sfx(soft_sat(buf, 1.35), decay_s=1.28, dur_s=1.65, wet=0.38, bright=0.46, seed=310)[:int(2.18 * sr)]
+    return remove_dc(fade_edges(out, 2.0, 150.0, sr))
+
+
 # ---------------------------------------------------------------------------
 # Asset registry
 # ---------------------------------------------------------------------------
@@ -1821,6 +2112,17 @@ SFX_SPECS: list[SfxSpec] = [
     SfxSpec("sfx_book_page", build_sfx_book_page, -4.6),
     SfxSpec("sfx_door_seal", build_sfx_door_seal, -2.0),
     SfxSpec("sfx_door_open", build_sfx_door_open, -2.4),
+    # v3 — Jump, Hazards, New Weapons, Relics & Ancient Statue
+    SfxSpec("sfx_jump", build_sfx_jump, -4.2),
+    SfxSpec("sfx_land", build_sfx_land, -3.2),
+    SfxSpec("sfx_seismic_land", build_sfx_seismic_land, -1.6),
+    SfxSpec("sfx_barrel_explode", build_sfx_barrel_explode, -1.5),
+    SfxSpec("sfx_crate_break", build_sfx_crate_break, -2.4),
+    SfxSpec("sfx_crystal_chain", build_sfx_crystal_chain, -2.2),
+    SfxSpec("sfx_lanza_rayo", build_sfx_lanza_rayo, -2.0),
+    SfxSpec("sfx_grimorio_eco", build_sfx_grimorio_eco, -2.6),
+    SfxSpec("sfx_relic_pick", build_sfx_relic_pick, -2.2),
+    SfxSpec("sfx_statue_blessing", build_sfx_statue_blessing, -2.0),
 ]
 
 
@@ -1968,7 +2270,7 @@ def probe_format(path: Path) -> dict:
 
 
 def verify_all() -> int:
-    print("\n=== AUDIO VERIFICATION (30 Assets) ===")
+    print(f"\n=== AUDIO VERIFICATION ({len(BGM_SPECS) + len(SFX_SPECS)} Assets) ===")
     errors: list[str] = []
 
     print("\n[BGM Loops — 48 kHz stereo .ogg, target -16.5..-18.0 LUFS]")

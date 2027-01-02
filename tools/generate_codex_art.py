@@ -2491,37 +2491,886 @@ def draw_hud_emblem(name: str) -> Image.Image:
 
 
 # ---------------------------------------------------------------------------
+# PART 3 (v3): MULTI-CHAPTER SAGA CODEX (5 Pages) + 10 NEW UI ICONS
+# ---------------------------------------------------------------------------
+def draw_seal_emblem(
+    ink: cairo.Context, gold: cairo.Context, cx: float, cy: float, r: float, kind: int,
+) -> None:
+    """Draw one of the 4 sacred Memory Seals (Eco, Invernadero, Reloj, Despertar)."""
+    accent = [PIG_TEAL_BRIGHT, (0.34, 0.72, 0.44), GOLD_LIGHT, PIG_VIOLET_PALE][kind % 4]
+    dark_bg = [(0.07, 0.16, 0.18), (0.07, 0.17, 0.11), (0.18, 0.12, 0.06), (0.15, 0.08, 0.22)][kind % 4]
+
+    # Outer bronze bezel & dark recessed core
+    ink.save(); gold.save()
+    ink.translate(cx, cy); gold.translate(cx, cy)
+    ink.arc(0, 0, r * 1.08, 0, math.tau)
+    _fill_and_ink(ink, gold_linear_pattern(-r, -r, r, r, 1.0), max(1.6, r * 0.08))
+    ink.arc(0, 0, r * 0.84, 0, math.tau)
+    ink.set_source_rgba(*dark_bg, 0.98); ink.fill_preserve()
+    ink.set_source_rgba(*accent, 0.85); ink.set_line_width(max(1.2, r * 0.055)); ink.stroke()
+
+    # 4 cardinal notch ticks
+    for a in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
+        gold.move_to(math.cos(a) * r * 0.84, math.sin(a) * r * 0.84)
+        gold.line_to(math.cos(a) * r * 1.08, math.sin(a) * r * 1.08)
+    gold.set_source_rgba(*GOLD_LIGHT, 0.92); gold.set_line_width(max(1.2, r * 0.055)); gold.stroke()
+
+    k = kind % 4
+    if k == 0:  # Cap. I — Sello del Eco (faceted cyan crystal diamond)
+        pts = [(0, -r * 0.62), (r * 0.36, -r * 0.10), (r * 0.24, r * 0.48), (0, r * 0.64),
+               (-r * 0.26, r * 0.44), (-r * 0.36, -r * 0.12)]
+        gold.new_path(); gold.move_to(*pts[0])
+        for p in pts[1:]:
+            gold.line_to(*p)
+        gold.close_path(); _fill_and_ink(gold, (*accent, 0.98), max(1.0, r * 0.045))
+        gold.move_to(0, -r * 0.58); gold.line_to(0, r * 0.60)
+        gold.set_source_rgba(*INK_IVORY, 0.88); gold.set_line_width(max(1.0, r * 0.04)); gold.stroke()
+    elif k == 1:  # Cap. II — Sello del Invernadero (pointed leaf/root arch)
+        gold.new_path()
+        gold.move_to(0, -r * 0.62)
+        gold.curve_to(r * 0.56, -r * 0.24, r * 0.48, r * 0.38, 0, r * 0.60)
+        gold.curve_to(-r * 0.48, r * 0.38, -r * 0.56, -r * 0.24, 0, -r * 0.62)
+        gold.close_path(); _fill_and_ink(gold, (*accent, 0.96), max(1.0, r * 0.045))
+        gold.move_to(0, -r * 0.48); gold.line_to(0, r * 0.52)
+        gold.set_source_rgba(*INK_IVORY, 0.82); gold.set_line_width(max(1.0, r * 0.04)); gold.stroke()
+        for vy, vw in [(-0.14, 0.22), (0.14, 0.18)]:
+            gold.move_to(0, r * vy); gold.line_to(-r * vw, r * (vy - 0.16))
+            gold.move_to(0, r * vy); gold.line_to(r * vw, r * (vy - 0.16)); gold.stroke()
+    elif k == 2:  # Cap. III — Sello del Reloj Roto (fractured gear-clock)
+        for i in range(8):
+            a = i * math.tau / 8.0
+            gold.save(); gold.rotate(a)
+            gold.rectangle(-r * 0.11, -r * 0.64, r * 0.22, r * 0.22)
+            gold.set_source_rgba(*accent, 0.96); gold.fill(); gold.restore()
+        gold.arc(0, 0, r * 0.44, 0, math.tau)
+        _fill_and_ink(gold, (*GOLD_MID, 0.98), max(1.0, r * 0.045))
+        ink.arc(0, 0, r * 0.24, 0, math.tau); ink.set_source_rgba(*dark_bg, 0.98); ink.fill()
+        # Clock hands frozen + diagonal fracture crack
+        gold.move_to(0, 0); gold.line_to(0, -r * 0.26)
+        gold.move_to(0, 0); gold.line_to(r * 0.22, r * 0.12)
+        gold.set_source_rgba(*INK_IVORY, 0.95); gold.set_line_width(max(1.1, r * 0.05)); gold.stroke()
+    else:  # Cap. IV — Sello del Despertar (radiant eye-eclipse sun)
+        draw_star_diamond(gold, 0, 0, r * 0.68, r * 0.26, points=8, fill_rgba=(*accent, 0.94))
+        gold.new_path()
+        gold.move_to(-r * 0.48, 0)
+        gold.curve_to(-r * 0.22, -r * 0.32, r * 0.22, -r * 0.32, r * 0.48, 0)
+        gold.curve_to(r * 0.22, r * 0.32, -r * 0.22, r * 0.32, -r * 0.48, 0)
+        gold.close_path(); _fill_and_ink(gold, (*INK_IVORY, 0.96), max(1.0, r * 0.04))
+        gold.arc(0, 0, r * 0.14, 0, math.tau); gold.set_source_rgba(*PIG_VIOLET, 0.98); gold.fill()
+    ink.restore(); gold.restore()
+
+
+# ---------------------------------------------------------------------------
+# CODEX PAGE 1 (v3): LA FRACTURA Y LOS 4 SELLOS DE LA MEMORIA
+# ---------------------------------------------------------------------------
+def build_page_1_fractura() -> Image.Image:
+    rng = np.random.default_rng(501)
+    parch, tooth = build_parchment_canvas(CODEX_W, CODEX_H, seed=501)
+    ink_s, ink = new_cairo_surface(CODEX_W, CODEX_H)
+    wash_s, wash = new_cairo_surface(CODEX_W, CODEX_H)
+    gold_s, gold = new_cairo_surface(CODEX_W, CODEX_H)
+
+    ix0, iy0, ix1, iy1 = draw_codex_frame(ink, gold, rng, [1, 5, 3, 2, 0, 9, 4, 8, 7, 1], accent=GOLD_MID)
+    cx = (ix0 + ix1) * 0.5
+    horizon_y = iy0 + 236.0
+
+    for c in (ink, wash):
+        c.save(); c.rectangle(ix0, iy0, ix1 - ix0, iy1 - iy0); c.clip()
+
+    # Stormy eclipse sky wash & horizontal engraving lines
+    sky_g = cairo.LinearGradient(cx, iy0, cx, horizon_y + 20)
+    sky_g.add_color_stop_rgba(0.0, *PIG_INDIGO_DEEP, 0.88)
+    sky_g.add_color_stop_rgba(0.55, *PIG_INDIGO, 0.62)
+    sky_g.add_color_stop_rgba(1.0, 0.22, 0.16, 0.26, 0.20)
+    wash.set_source(sky_g); wash.rectangle(ix0, iy0, ix1 - ix0, horizon_y - iy0 + 24); wash.fill()
+
+    my = iy0 + 74.0
+    ink.save(); ink.rectangle(ix0, iy0, ix1 - ix0, horizon_y - iy0 + 4); ink.clip()
+    for y in np.arange(iy0 + 8, horizon_y, 4.8):
+        ink.set_source_rgba(*INK_DARK, 0.40 * (1.0 - (y - iy0) / (horizon_y - iy0) * 0.55))
+        ink.set_line_width(0.85)
+        x = ix0
+        while x < ix1:
+            seg = float(rng.uniform(28.0, 110.0))
+            if math.hypot(x + seg * 0.5 - cx, y - my) > 78.0:
+                ink.move_to(x, y); ink.line_to(min(ix1, x + seg), y)
+            x += seg + float(rng.uniform(8.0, 22.0))
+        ink.stroke()
+    ink.restore()
+
+    # Shattered Crescent-Eclipse casting fracturing lightning down toward the manor!
+    for rad, lw, a, col in [(168.0, 1.3, 0.46, GOLD_MID), (126.0, 1.5, 0.34, INK_IVORY), (92.0, 1.1, 0.52, PIG_VIOLET_PALE)]:
+        ink.save(); ink.set_source_rgba(*col, a); ink.set_line_width(lw); ink.set_dash([11.0, 6.0])
+        ink.arc(cx, my, rad, 0, math.tau); ink.stroke(); ink.restore()
+    # Fractured eclipse discs splitting apart horizontally
+    for side in (-1, 1):
+        gold.save()
+        gold.translate(side * 6.0, -side * 3.0)
+        gold.arc(cx, my, 52.0, math.radians(-90 + (0 if side == 1 else 180)), math.radians(90 + (0 if side == 1 else 180)))
+        gold.close_path()
+        gold.set_source(gold_linear_pattern(cx - 52, my - 52, cx + 52, my + 52, 0.96)); gold.fill()
+        ink.save(); ink.translate(side * 6.0, -side * 3.0)
+        ink.arc(cx, my, 52.0, math.radians(-90 + (0 if side == 1 else 180)), math.radians(90 + (0 if side == 1 else 180)))
+        ink.close_path(); ink.set_source_rgba(*INK_DARK, 0.96); ink.set_line_width(2.2); ink.stroke()
+        ink.restore(); gold.restore()
+    # Jagged vertical fracture bolt splitting sky
+    bolt = [(cx - 2, my - 66), (cx + 10, my - 18), (cx - 12, my + 16), (cx + 8, my + 56), (cx - 6, horizon_y - 126)]
+    stroke_tapered_curve(gold, bolt, 3.2, 6.2, 2.2, color=GOLD_LIGHT, alpha=0.92)
+    stroke_ink_polyline(gold, [(cx + 4, my + 12), (cx + 76, my + 62), (cx + 148, my + 48)], width=1.6, color=GOLD_LIGHT, alpha=0.72)
+    stroke_ink_polyline(gold, [(cx - 6, my + 6), (cx - 88, my + 52), (cx - 170, my + 34)], width=1.6, color=GOLD_LIGHT, alpha=0.72)
+
+    # 5 Tilting, Fractured Geological Strata layers split wide by the abyssal rift!
+    strata_defs = [
+        (0.0,   14.0, (0.31, 0.22, 0.14), 0.64, "chevron"),
+        (50.0,  16.0, PIG_INDIGO,         0.56, "hatch"),
+        (108.0, 20.0, PIG_TEAL,           0.48, "wave"),
+        (170.0, 18.0, PIG_INDIGO_DEEP,    0.70, "columns"),
+        (234.0, 18.0, PIG_INDIGO_DEEP,    0.88, "cross"),
+    ]
+    strata_lines = []
+    for idx, (dy, amp_w, col, a, pat) in enumerate(strata_defs):
+        pts = []
+        for x in np.linspace(ix0, ix1, 46):
+            d_mid = abs(x - cx)
+            tilt = max(0.0, (340.0 - d_mid) / 340.0) * (18.0 + idx * 14.0)
+            wave = math.sin(x * 0.021 + idx * 1.4) * (amp_w * 0.42)
+            pts.append((float(x), float(horizon_y + dy + tilt + wave)))
+        strata_lines.append((pts, col, a, pat))
+    for i, (pts, col, a, pat) in enumerate(strata_lines):
+        wash.save(); wash.move_to(*pts[0])
+        for p in pts[1:]:
+            wash.line_to(*p)
+        wash.line_to(ix1, iy1); wash.line_to(ix0, iy1); wash.close_path()
+        wash.set_source_rgba(*col, a); wash.fill(); wash.restore()
+        ink.save(); ink.move_to(*pts[0])
+        for p in pts[1:]:
+            ink.line_to(*p)
+        if i + 1 < len(strata_lines):
+            for p in reversed(strata_lines[i + 1][0]):
+                ink.line_to(*p)
+        else:
+            ink.line_to(ix1, iy1); ink.line_to(ix0, iy1)
+        ink.close_path(); ink.clip()
+        if pat == "chevron":
+            for zx in np.arange(ix0, ix1, 24.0):
+                zy = horizon_y + 12 + (int(zx) % 48 == 0) * 6
+                stroke_ink_polyline(ink, [(zx, zy + 16), (zx + 12, zy), (zx + 24, zy + 16)], width=1.4, color=INK_DARK, alpha=0.65)
+        elif pat == "hatch":
+            hatch_box_clipped(ink, (ix0, horizon_y + 30, ix1, iy1), spacing=6.0, angle_deg=-38, color=INK_DARK, alpha=0.45)
+        elif pat == "wave":
+            for wy in np.arange(horizon_y + 100, horizon_y + 195, 12.0):
+                wpts = [(x, wy + math.sin(x * 0.08 + wy * 0.1) * 5.0) for x in np.linspace(ix0, ix1, 68)]
+                stroke_ink_polyline(ink, wpts, width=1.1, color=INK_IVORY, alpha=0.25)
+        elif pat == "columns":
+            for bx in np.arange(ix0, ix1, 16.0):
+                stroke_ink_polyline(ink, [(bx, horizon_y + 150), (bx, horizon_y + 280)], width=1.4, color=INK_DARK, alpha=0.62)
+        else:
+            hatch_box_clipped(ink, (ix0, horizon_y + 215, ix1, iy1), spacing=5.0, angle_deg=-44, color=INK_DARK, alpha=0.66, cross=True)
+        ink.restore()
+        stroke_ink_polyline(ink, pts, width=2.8 if i == 0 else 2.1, color=INK_DARK, alpha=0.94, rng=rng, amp=0.65, incise_highlight=(i == 0))
+
+    # Wide jagged FRACTURING ABYSSAL CHASM splitting the whole world in two!
+    rift_l = [(cx - 108, horizon_y + 2), (cx - 168, horizon_y + 68), (cx - 134, horizon_y + 126),
+              (cx - 216, horizon_y + 198), (cx - 168, horizon_y + 266), (cx - 248, iy1 + 4)]
+    rift_r = [(cx + 108, horizon_y + 2), (cx + 162, horizon_y + 72), (cx + 128, horizon_y + 132),
+              (cx + 210, horizon_y + 202), (cx + 174, horizon_y + 264), (cx + 242, iy1 + 4)]
+    rift_poly = rift_l + list(reversed(rift_r))
+    ink.new_path(); ink.move_to(*rift_poly[0])
+    for p in rift_poly[1:]:
+        ink.line_to(*p)
+    ink.close_path()
+    rg = cairo.LinearGradient(cx, horizon_y, cx, iy1)
+    rg.add_color_stop_rgba(0.0, 0.06, 0.04, 0.06, 0.96)
+    rg.add_color_stop_rgba(0.55, 0.08, 0.07, 0.14, 0.98)
+    rg.add_color_stop_rgba(1.0, 0.16, 0.10, 0.25, 1.0)
+    ink.set_source(rg); ink.fill_preserve()
+    ink.set_source_rgba(*GOLD_MID, 0.78); ink.set_line_width(2.2); ink.stroke()
+
+    # Tilted crumbling cliff halves with detailed crooked manor halves + chimney/shingles cracking apart!
+    for side in (-1, 1):
+        ink.save(); ink.translate(cx + side * 68.0, horizon_y + 2.0); ink.rotate(side * 0.08)
+        gold.save(); gold.translate(cx + side * 68.0, horizon_y + 2.0); gold.rotate(side * 0.08)
+        if side == -1:
+            half = [(-98, 10), (-94, -44), (-114, -40), (-60, -84), (-44, -70), (-30, -76),
+                    (-38, -104), (-52, -98), (12, -148), (18, -128), (10, -110), (22, -88),
+                    (12, -62), (24, -36), (14, -12), (22, 10)]
+        else:
+            half = [(-18, 10), (-12, -18), (-22, -46), (-10, -74), (-20, -106), (-10, -138),
+                    (22, -112), (26, -150), (42, -148), (38, -98), (54, -84), (106, -42), (88, -44), (92, 10)]
+        ink.new_path(); ink.move_to(*half[0])
+        for p in half[1:]:
+            ink.line_to(*p)
+        ink.close_path(); ink.set_source_rgba(*INK_DARK, 0.98); ink.fill_preserve()
+        ink.set_source_rgba(*INK_IVORY, 0.36); ink.set_line_width(1.5); ink.stroke()
+        # Subtle roof shingle etch lines
+        for ry_s in (0.35, 0.62):
+            stroke_ink_polyline(ink, [(side * 12, -122 + ry_s * 34), (side * 46, -98 + ry_s * 24)],
+                                width=1.0, color=INK_IVORY, alpha=0.22)
+        # Lit glowing amber windows on each fractured manor half
+        for wx_o, wy_o, ww, wh in ([(side * 34, -46, 10, 20), (side * 12, -96, 8, 16)]):
+            gold.arc(wx_o, wy_o, ww * 0.5, math.pi, 0)
+            gold.line_to(wx_o + ww * 0.5, wy_o + wh); gold.line_to(wx_o - ww * 0.5, wy_o + wh); gold.close_path()
+            gold.set_source_rgba(*GOLD_LIGHT, 0.92); gold.fill()
+        gold.restore(); ink.restore()
+
+    # Flanking gnarled trees clutching the outer cliff ledges
+    for side in (-1, 1):
+        tx, ty = cx + side * 340, horizon_y + 8
+        trunk = cubic_pts((tx, ty), (tx - side * 20, ty - 42), (tx + side * 24, ty - 88), (tx - side * 12, ty - 134), 20)
+        stroke_tapered_curve(ink, trunk, 14, 6.2, 1.4, color=INK_DARK)
+        for tp, ang, blen in [(0.40, -0.8, 52), (0.62, 0.65, 44), (0.80, -0.5, 32)]:
+            bx, by = trunk[int(tp * (len(trunk) - 1))]
+            ex, ey = bx + side * math.cos(ang) * blen, by - abs(math.sin(ang)) * blen - 8
+            stroke_tapered_curve(ink, [(bx, by), ((bx + ex) * 0.5, by - 14), (ex, ey)], 4.8, 2.2, 0.6, color=INK_DARK)
+
+    # THE 4 SACRED MEMORY SEALS plummeting down the fracturing abyss on golden threads!
+    seal_positions = [
+        (cx - 78, horizon_y + 92,  34.0, 0),
+        (cx + 82, horizon_y + 150, 34.0, 1),
+        (cx - 64, horizon_y + 216, 34.0, 2),
+        (cx + 12, horizon_y + 278, 38.0, 3),
+    ]
+    # Dotted golden descent threads connecting manor crack -> all 4 seals
+    gold.save(); gold.set_dash([4.0, 8.0]); gold.set_source_rgba(*GOLD_LIGHT, 0.65); gold.set_line_width(1.6)
+    for sx, sy, sr, _ in seal_positions:
+        pts = cubic_pts((cx, horizon_y - 16), (sx * 0.4 + cx * 0.6, horizon_y + 24), (sx, sy - 64), (sx, sy - sr), 18)
+        gold.move_to(*pts[0])
+        for p in pts[1:]:
+            gold.line_to(*p)
+        gold.stroke()
+    gold.restore()
+
+    for sx, sy, sr, kind in seal_positions:
+        draw_seal_emblem(ink, gold, sx, sy, sr, kind)
+
+    # Extra falling memory-star sparks
+    for _ in range(36):
+        sx = rng.uniform(cx - 180, cx + 180)
+        sy = rng.uniform(horizon_y + 18, iy1 - 24)
+        draw_star_diamond(gold, sx, sy, rng.uniform(2.5, 6.2), 1.4, points=4, fill_rgba=(*GOLD_LIGHT, rng.uniform(0.55, 0.96)))
+
+    draw_ink_splatter(ink, rng, cx, horizon_y + 155, 250, 56, color=INK_DARK, max_r=2.1, alpha=0.40)
+    for c in (ink, wash):
+        c.restore()
+    return finalize_codex_page(parch, tooth, ink_s, wash_s, gold_s, glow_tint=GOLD_MID, glow_strength=0.60, seed=501)
+
+
+# ---------------------------------------------------------------------------
+# CODEX PAGE 2 (v3): MAPA JEROGLÍFICO DE LOS 4 REINOS SUBTERRÁNEOS
+# ---------------------------------------------------------------------------
+def build_page_2_reinos() -> Image.Image:
+    rng = np.random.default_rng(502)
+    parch, tooth = build_parchment_canvas(CODEX_W, CODEX_H, seed=502)
+    ink_s, ink = new_cairo_surface(CODEX_W, CODEX_H)
+    wash_s, wash = new_cairo_surface(CODEX_W, CODEX_H)
+    gold_s, gold = new_cairo_surface(CODEX_W, CODEX_H)
+
+    ix0, iy0, ix1, iy1 = draw_codex_frame(ink, gold, rng, [2, 8, 4, 3, 5, 1, 9, 0, 7, 6], accent=PIG_TEAL_BRIGHT)
+    for c in (ink, wash):
+        c.save(); c.rectangle(ix0, iy0, ix1 - ix0, iy1 - iy0); c.clip()
+
+    # Background topographic subterranean cartography rings & hatch lines
+    cx_all, cy_all = (ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5
+    ink.save(); ink.set_source_rgba(*INK_UMBER, 0.16); ink.set_line_width(1.0)
+    for rad in (140, 220, 310, 410, 520, 620):
+        ink.arc(cx_all, cy_all + 220, rad, math.pi, math.tau); ink.stroke()
+    ink.restore()
+
+    # 4 Staggered Gothic Arched Cartography Vignettes (descending left -> right!)
+    panels = [
+        (ix0 + 148, iy0 + 82,  218, 392, 0, PIG_TEAL),
+        (ix0 + 414, iy0 + 108, 218, 392, 1, (0.14, 0.34, 0.25)),
+        (ix0 + 680, iy0 + 134, 218, 392, 2, (0.34, 0.23, 0.11)),
+        (ix0 + 946, iy0 + 160, 218, 392, 3, (0.24, 0.13, 0.34)),
+    ]
+
+    # Glowing dotted golden pilgrim descent route linking ALL 4 realms!
+    gold.save(); gold.set_dash([6.0, 9.0]); gold.set_source_rgba(*GOLD_LIGHT, 0.85); gold.set_line_width(2.4)
+    route = [(px, py + ph * 0.56) for px, py, pw, ph, _, _ in panels]
+    for i in range(len(route) - 1):
+        p0, p1 = route[i], route[i + 1]
+        pts = cubic_pts(p0, (p0[0] + 90, p0[1] - 48), (p1[0] - 90, p1[1] + 48), p1, 20)
+        gold.move_to(*pts[0])
+        for p in pts[1:]:
+            gold.line_to(*p)
+        gold.stroke()
+    gold.restore()
+
+    def arch_path(c: cairo.Context, pcx: float, top_y: float, pw: float, ph: float) -> None:
+        hw = pw * 0.5
+        bot_y = min(iy1 - 12.0, top_y + ph)
+        c.new_path()
+        c.move_to(pcx - hw, bot_y)
+        c.line_to(pcx - hw, top_y + hw * 0.92)
+        c.curve_to(pcx - hw * 0.92, top_y + hw * 0.22, pcx - hw * 0.28, top_y + 6, pcx, top_y)
+        c.curve_to(pcx + hw * 0.28, top_y + 6, pcx + hw * 0.92, top_y + hw * 0.22, pcx + hw, top_y + hw * 0.92)
+        c.line_to(pcx + hw, bot_y); c.close_path()
+
+    for pcx, ptop, pw, ph, kind, tint in panels:
+        pbot = min(iy1 - 12.0, ptop + ph)
+        hw = pw * 0.5
+        # Soft realm shadow + mineral wash inside pointed arch
+        arch_path(wash, pcx, ptop, pw, ph)
+        wg = cairo.LinearGradient(pcx, ptop, pcx, pbot)
+        wg.add_color_stop_rgba(0.0, *PIG_INDIGO_DEEP, 0.92)
+        wg.add_color_stop_rgba(0.55, *tint, 0.62)
+        wg.add_color_stop_rgba(1.0, *PIG_INDIGO_DEEP, 0.94)
+        wash.set_source(wg); wash.fill()
+
+        ink.save(); gold.save()
+        arch_path(ink, pcx, ptop, pw, ph); ink.clip()
+        arch_path(gold, pcx, ptop, pw, ph); gold.clip()
+
+        if kind == 0:  # CAP I: Cavernas del Eco (stalactites, cyan crystals, descending lantern steps!)
+            for ox, ws, hs in [(-66, 36, 98), (-22, 26, 72), (24, 30, 82), (68, 38, 108)]:
+                draw_jagged_stalactite(ink, rng, pcx + ox, ptop + 22, ws, hs)
+            # Distant dark arch doorway + stone floor terrace
+            ink.rectangle(pcx - hw, pbot - 108, pw, 108); ink.set_source_rgba(0.08, 0.09, 0.12, 0.92); ink.fill()
+            for sy_step in range(5):
+                yy = pbot - 96 + sy_step * 18
+                stroke_ink_polyline(ink, [(pcx - 42 - sy_step * 6, yy), (pcx + 42 + sy_step * 6, yy)], width=2.2, color=INK_IVORY, alpha=0.35)
+            # Faceted glowing teal crystal clusters with dark basalt collars & specular ridges
+            for cx_cr, cy_cr, sc in [(pcx - 54, pbot - 64, 1.0), (pcx + 56, pbot - 52, 0.88), (pcx - 28, pbot - 36, 0.68)]:
+                pts = [(cx_cr, cy_cr - 56 * sc), (cx_cr + 17 * sc, cy_cr - 14 * sc),
+                       (cx_cr + 12 * sc, cy_cr + 22 * sc), (cx_cr - 14 * sc, cy_cr + 22 * sc), (cx_cr - 18 * sc, cy_cr - 10 * sc)]
+                gold.new_path(); gold.move_to(*pts[0])
+                for p in pts[1:]:
+                    gold.line_to(*p)
+                gold.close_path()
+                cg_cr = cairo.LinearGradient(cx_cr - 16 * sc, cy_cr - 56 * sc, cx_cr + 16 * sc, cy_cr + 22 * sc)
+                cg_cr.add_color_stop_rgba(0.0, *INK_IVORY, 0.98)
+                cg_cr.add_color_stop_rgba(0.36, *PIG_TEAL_BRIGHT, 0.96)
+                cg_cr.add_color_stop_rgba(1.0, *PIG_TEAL, 0.94)
+                gold.set_source(cg_cr); gold.fill()
+                ink.new_path(); ink.move_to(*pts[0])
+                for p in pts[1:]:
+                    ink.line_to(*p)
+                ink.close_path(); ink.set_source_rgba(*INK_DARK, 0.95); ink.set_line_width(1.8); ink.stroke()
+                # Inner crystal facet ridge & rock collar base
+                stroke_ink_polyline(ink, [(cx_cr, cy_cr - 52 * sc), (cx_cr - 2 * sc, cy_cr + 20 * sc)], width=1.1, color=INK_IVORY, alpha=0.68)
+                stroke_ink_polyline(ink, [(cx_cr - 22 * sc, cy_cr + 22 * sc), (cx_cr + 20 * sc, cy_cr + 22 * sc)], width=4.0, color=INK_DARK, alpha=0.92)
+            # Hanging echo lantern
+            draw_glyph(gold, 9, pcx, ptop + 132, 34.0, color=INK_DARK, alpha=0.95, accent=GOLD_LIGHT)
+
+        elif kind == 1:  # CAP II: Invernadero Sumergido (flooded glass dome, giant roots & hanging vines!)
+            water_y = pbot - 122.0
+            # Ribbed gothic glass conservatory dome
+            ink.save(); ink.set_source_rgba(*INK_IVORY, 0.32); ink.set_line_width(2.0)
+            for rx_frac in (0.4, 0.72, 1.0):
+                ink.save(); ink.translate(pcx, water_y - 20); ink.scale(rx_frac, 1.0)
+                ink.arc(0, 0, hw - 14, math.pi, 0); ink.stroke(); ink.restore()
+            for hy_r in (water_y - 96, water_y - 62, water_y - 32):
+                ink.move_to(pcx - hw + 14, hy_r); ink.line_to(pcx + hw - 14, hy_r); ink.stroke()
+            ink.restore()
+            # Giant sinuous dark roots & organic asymmetrical hanging vines cascading into water
+            vine_defs = [
+                (pcx - 76, ptop + 28, pcx - 24, ptop + 112, pcx - 86, water_y - 34, pcx - 38, water_y + 44, -1),
+                (pcx + 68, ptop + 36, pcx + 18, ptop + 104, pcx + 84, water_y - 48, pcx + 50, water_y + 32, 1),
+                (pcx - 10, ptop + 18, pcx + 28, ptop + 96, pcx - 32, water_y - 52, pcx + 6, water_y + 18, 1),
+            ]
+            for x0, y0, x1, y1, x2, y2, x3, y3, sd in vine_defs:
+                vine = cubic_pts((x0, y0), (x1, y1), (x2, y2), (x3, y3), 22)
+                stroke_tapered_curve(ink, vine, 8.5, 4.8, 1.4, color=(0.06, 0.12, 0.08))
+                for t_l in (0.24, 0.44, 0.64, 0.80):
+                    lx, ly = vine[int(t_l * (len(vine) - 1))]
+                    gold.save(); gold.translate(lx, ly); gold.rotate(sd * 0.65)
+                    gold.new_path(); gold.move_to(0, -10); gold.curve_to(9, -3, 7, 7, 0, 10); gold.curve_to(-7, 7, -9, -3, 0, -10)
+                    gold.close_path(); gold.set_source_rgba(0.32, 0.72, 0.44, 0.86); gold.fill(); gold.restore()
+            # Submerged turquoise water-line waves & sunken archway
+            wg_w = cairo.LinearGradient(pcx, water_y, pcx, pbot)
+            wg_w.add_color_stop_rgba(0.0, 0.16, 0.48, 0.46, 0.78)
+            wg_w.add_color_stop_rgba(1.0, 0.04, 0.12, 0.18, 0.96)
+            ink.set_source(wg_w); ink.rectangle(pcx - hw, water_y, pw, pbot - water_y); ink.fill()
+            for dy_w in (0, 22, 46, 72):
+                wpts = [(x, water_y + dy_w + math.sin(x * 0.08 + dy_w) * 4.5) for x in np.linspace(pcx - hw, pcx + hw, 28)]
+                stroke_ink_polyline(gold, wpts, width=1.6 if dy_w == 0 else 1.0, color=PIG_TEAL_BRIGHT, alpha=0.65 - dy_w * 0.005)
+            # Sunken doorway silhouette under water
+            ink.arc(pcx, pbot - 36, 26.0, math.pi, 0); ink.line_to(pcx + 26, pbot); ink.line_to(pcx - 26, pbot); ink.close_path()
+            ink.set_source_rgba(0.03, 0.07, 0.09, 0.90); ink.fill()
+
+        elif kind == 2:  # CAP III: Torre del Reloj Roto (tilted clocktower, giant broken brass gears, pendulum!)
+            # Giant background interlocking gear silhouettes
+            for gx, gy, gr, teeth in [(pcx - 56, ptop + 148, 52, 10), (pcx + 58, pbot - 108, 62, 12)]:
+                ink.save(); ink.translate(gx, gy)
+                for i in range(teeth):
+                    a = i * math.tau / teeth
+                    ink.save(); ink.rotate(a); ink.rectangle(-5, -gr - 9, 10, 14)
+                    ink.set_source_rgba(*GOLD_DARK, 0.78); ink.fill(); ink.restore()
+                ink.arc(0, 0, gr, 0, math.tau); ink.set_source_rgba(*GOLD_DARK, 0.70); ink.fill_preserve()
+                ink.set_source_rgba(*INK_DARK, 0.92); ink.set_line_width(2.0); ink.stroke()
+                ink.arc(0, 0, gr * 0.56, 0, math.tau); ink.set_source_rgba(0.09, 0.07, 0.06, 0.95); ink.fill()
+                ink.restore()
+            # Tilted fractured clocktower body
+            ink.save(); ink.translate(pcx, pbot + 8); ink.rotate(-0.085)
+            gold.save(); gold.translate(pcx, pbot + 8); gold.rotate(-0.085)
+            tower = [(-56, 0), (-48, -228), (-60, -228), (0, -304), (58, -228), (46, -228), (56, 0)]
+            ink.new_path(); ink.move_to(*tower[0])
+            for p in tower[1:]:
+                ink.line_to(*p)
+            ink.close_path(); ink.set_source_rgba(0.08, 0.06, 0.05, 0.98); ink.fill_preserve()
+            ink.set_source_rgba(*GOLD_MID, 0.70); ink.set_line_width(1.8); ink.stroke()
+            # Shattered clock face dial (tick marks, NO Roman text/numbers!)
+            gold.arc(0, -172, 36.0, 0, math.tau)
+            gold.set_source_rgba(*GOLD_LIGHT, 0.90); gold.set_line_width(2.6); gold.stroke()
+            for i in range(12):
+                a = i * math.tau / 12.0
+                gold.move_to(math.cos(a) * 26, -172 + math.sin(a) * 26)
+                gold.line_to(math.cos(a) * 34, -172 + math.sin(a) * 34)
+            gold.set_line_width(1.6); gold.stroke()
+            # Bent clock hands & broken pendulum hanging below
+            gold.move_to(0, -172); gold.line_to(-16, -196); gold.move_to(0, -172); gold.line_to(22, -162)
+            gold.set_source_rgba(*INK_IVORY, 0.95); gold.set_line_width(2.6); gold.stroke()
+            stroke_ink_polyline(gold, [(0, -124), (16, -42)], width=2.2, color=GOLD_MID)
+            gold.arc(16, -40, 12.0, 0, math.tau); gold.set_source_rgba(*GOLD_LIGHT, 0.95); gold.fill()
+            gold.restore(); ink.restore()
+
+        else:  # CAP IV: Corazón del Despertar (radiant concentric celestial heart-eye + broken chains!)
+            ey_c = ptop + ph * 0.44
+            # Blazing dawn sunburst rays
+            for i in range(32):
+                a = i * math.tau / 32.0
+                gold.move_to(pcx + math.cos(a) * 34, ey_c + math.sin(a) * 34)
+                gold.line_to(pcx + math.cos(a) * (150 if i % 2 == 0 else 112), ey_c + math.sin(a) * (150 if i % 2 == 0 else 112))
+                gold.set_source_rgba(*(PIG_VIOLET_PALE if i % 2 == 0 else GOLD_LIGHT), 0.36)
+                gold.set_line_width(1.8 if i % 2 == 0 else 1.0); gold.stroke()
+            # Shattered outward-snapping iron chains
+            for ang in (-2.5, -0.65, 0.72, 2.42):
+                pts = [(pcx + math.cos(ang) * r_c, ey_c + math.sin(ang) * r_c) for r_c in (62, 86, 108)]
+                stroke_ink_polyline(ink, pts, width=5.6, color=INK_DARK)
+                stroke_ink_polyline(gold, pts[:2], width=1.8, color=GOLD_MID, alpha=0.80)
+            # Concentric celestial rings + Awakening Heart-Eye!
+            for rad, lw, col in [(62, 2.2, GOLD_MID), (46, 1.8, PIG_VIOLET_PALE)]:
+                gold.arc(pcx, ey_c, rad, 0, math.tau); gold.set_source_rgba(*col, 0.92); gold.set_line_width(lw); gold.stroke()
+            gold.new_path()
+            gold.move_to(pcx - 42, ey_c)
+            gold.curve_to(pcx - 18, ey_c - 30, pcx + 18, ey_c - 30, pcx + 42, ey_c)
+            gold.curve_to(pcx + 18, ey_c + 30, pcx - 18, ey_c + 30, pcx - 42, ey_c)
+            gold.close_path(); _fill_and_ink(gold, (*INK_IVORY, 0.98), 2.2)
+            gold.arc(pcx, ey_c, 13.0, 0, math.tau); gold.set_source_rgba(*PIG_VIOLET, 0.98); gold.fill()
+            draw_star_diamond(gold, pcx, ey_c, 7.5, 2.4, fill_rgba=(*GOLD_LIGHT, 1.0))
+
+        ink.restore(); gold.restore()
+
+        # Ornate pointed-arch ink + gold frame around realm vignette
+        arch_path(ink, pcx, ptop, pw, ph)
+        ink.set_source_rgba(*INK_DARK, 0.96); ink.set_line_width(4.2); ink.stroke()
+        arch_path(gold, pcx, ptop, pw, ph)
+        gold.set_source_rgba(*GOLD_MID, 0.85); gold.set_line_width(1.6); gold.stroke()
+        # Crown each kingdom arch with its matching Sacred Memory Seal!
+        draw_seal_emblem(ink, gold, pcx, ptop - 4.0, 27.0, kind)
+
+    draw_ink_splatter(ink, rng, cx_all, cy_all, 420, 48, color=INK_DARK, max_r=1.9, alpha=0.30)
+    for c in (ink, wash):
+        c.restore()
+    return finalize_codex_page(parch, tooth, ink_s, wash_s, gold_s, glow_tint=GOLD_MID, glow_strength=0.58, seed=502)
+
+
+def _overlay_cairo_on_pil(img: Image.Image, draw_fn: Callable[[cairo.Context, cairo.Context], None],
+                          glow_tint: tuple[float, float, float] | None = None, glow_strength: float = 0.52) -> Image.Image:
+    base = np.asarray(img, dtype=np.float32) / 255.0
+    h, w, _ = base.shape
+    canvas = np.concatenate([base, np.ones((h, w, 1), dtype=np.float32)], axis=-1)
+    ink_s, ink = new_cairo_surface(w, h)
+    gold_s, gold = new_cairo_surface(w, h)
+    draw_fn(ink, gold)
+    canvas = alpha_over(canvas, surface_to_rgba(ink_s))
+    g_arr = surface_to_rgba(gold_s)
+    canvas = alpha_over(canvas, add_layer_bloom(g_arr, sigma=7.0, strength=glow_strength, tint=glow_tint))
+    canvas = alpha_over(canvas, g_arr)
+    return rgba_to_pil(canvas, mode="RGB")
+
+
+def build_page_3_hombre_vacio() -> Image.Image:
+    """First Guardian: El Hombre Vacío sealing the threshold of ALL 4 realms."""
+    base = build_page_2_hombre_vacio()
+    def overlay(ink: cairo.Context, gold: cairo.Context) -> None:
+        # 4 Sacred Seal lock-medallions chained across the colossal doorway wings!
+        cx = CODEX_W * 0.5
+        for sx, sy, kind in [
+            (cx - 216, 294, 0),
+            (cx + 216, 294, 1),
+            (cx - 216, 434, 2),
+            (cx + 216, 434, 3),
+        ]:
+            stroke_ink_polyline(ink, [(sx, sy - 26), (cx + (-1 if sx < cx else 1) * 140, sy - 10)], width=2.4, color=GOLD_DARK, alpha=0.75)
+            draw_seal_emblem(ink, gold, sx, sy, 22.0, kind)
+    return _overlay_cairo_on_pil(base, overlay, glow_tint=PIG_VIOLET_PALE, glow_strength=0.45)
+
+
+def build_page_4_errantes() -> Image.Image:
+    """Errantes descending the SHIFTING multi-path subterranean labyrinth."""
+    base = build_page_3_errantes()
+    def overlay(ink: cairo.Context, gold: cairo.Context) -> None:
+        # Subtle shifting-labyrinth drafting arcs & phantom alternate chamber doorways
+        cx, cy = CODEX_W * 0.5 + 34.0, CODEX_H * 0.5 + 24.0
+        ink.save(); ink.set_source_rgba(*INK_IVORY, 0.22); ink.set_line_width(1.2); ink.set_dash([6.0, 9.0])
+        ink.arc(cx, cy, 240.0, 0, math.tau); ink.stroke()
+        ink.arc(cx, cy, 336.0, 0, math.tau); ink.stroke()
+        ink.restore()
+        # Subtle directional compass notches hinting at rotating/shifting floors
+        for ang in (0.4, 2.0, 3.8, 5.2):
+            px, py = cx + math.cos(ang) * 336.0, cy + math.sin(ang) * 204.0
+            draw_star_diamond(gold, px, py, 8.0, 2.8, points=4, fill_rgba=(*PIG_TEAL_BRIGHT, 0.85))
+    return _overlay_cairo_on_pil(base, overlay, glow_tint=PIG_TEAL_BRIGHT, glow_strength=0.40)
+
+
+def build_page_5_pacto() -> Image.Image:
+    """Pacto de los Ecos — upgrades left weapon cartouche to showcase ALL 9 weapons!"""
+    base = build_page_4_pacto()
+    def overlay(ink: cairo.Context, gold: cairo.Context) -> None:
+        ix0, iy0, ix1, iy1 = 90.0, 84.0, CODEX_W - 90.0, CODEX_H - 84.0
+        bridge_y = iy1 - 50.0
+        lx_c = ix0 + 148.0
+        # Repaint recessed left cartouche interior cleanly with warm indigo-parchment backing
+        ink.new_path()
+        ink.move_to(lx_c - 95, iy0 + 44); ink.line_to(lx_c, iy0 + 22); ink.line_to(lx_c + 95, iy0 + 44)
+        ink.line_to(lx_c + 95, bridge_y - 25); ink.line_to(lx_c - 95, bridge_y - 25); ink.close_path()
+        ink.set_source_rgba(0.68, 0.61, 0.49, 0.96); ink.fill_preserve()
+        ink.set_source_rgba(*GOLD_MID, 0.72); ink.set_line_width(1.3); ink.stroke()
+
+        # Draw 7 signature engraved weapons incl. NEW Lanza de Rayo & Grimorio del Eco!
+        kinds = ["pistol", "shotgun", "rifle", "staff", "crossbow", "spear", "tome", "revolver"]
+        ys = np.linspace(iy0 + 76.0, bridge_y - 52.0, len(kinds))
+        for idx, (wk, wy) in enumerate(zip(kinds, ys)):
+            ink.save(); gold.save()
+            ink.translate(lx_c, float(wy)); gold.translate(lx_c, float(wy))
+            ink.set_source_rgba(*INK_DARK, 0.96)
+            if wk == "pistol":
+                ink.new_path(); ink.move_to(-40, 15); ink.curve_to(-34, 1, -22, -2, -12, -2)
+                ink.line_to(-12, -10); ink.line_to(38, -10); ink.line_to(38, 0); ink.line_to(-10, 0); ink.line_to(-28, 17); ink.close_path(); ink.fill()
+                gold.rectangle(-10, -9, 13, 10); gold.set_source_rgba(*GOLD_MID, 0.96); gold.fill()
+            elif wk == "shotgun":
+                ink.new_path(); ink.move_to(-52, 13); ink.line_to(-20, 0); ink.line_to(48, -2); ink.line_to(56, -7); ink.line_to(56, 7); ink.line_to(48, 4); ink.line_to(-18, 5); ink.line_to(-46, 17); ink.close_path(); ink.fill()
+                gold.rectangle(8, -5, 36, 9); gold.set_source_rgba(*PIG_COPPER_LIGHT, 0.92); gold.fill()
+            elif wk == "rifle":
+                ink.new_path(); ink.move_to(-60, 10); ink.line_to(-24, -1); ink.line_to(60, -1); ink.line_to(60, -6); ink.line_to(-24, -6); ink.line_to(-58, 2); ink.close_path(); ink.fill()
+                gold.move_to(-4, -3.5); gold.line_to(50, -3.5); gold.set_source_rgba(*PIG_TEAL_BRIGHT, 0.96); gold.set_line_width(2.0); gold.stroke()
+            elif wk == "staff":
+                stroke_tapered_curve(ink, [(-54, 4), (-10, 0), (32, 0)], 4.0, 5.2, 6.4, color=INK_DARK)
+                ink.arc(40, 0, 10.0, math.radians(-130), math.radians(130)); ink.set_line_width(2.4); ink.stroke()
+                gold.arc(42, 0, 6.0, 0, math.tau); gold.set_source_rgba(*GOLD_LIGHT, 0.96); gold.fill()
+            elif wk == "crossbow":
+                stroke_ink_polyline(ink, [(-46, 0), (38, 0)], width=4.2, color=INK_DARK)
+                stroke_ink_polyline(ink, cubic_pts((18, -20), (34, -8), (34, 8), (18, 20), 14), width=3.2, color=INK_DARK)
+                stroke_ink_polyline(gold, [(18, -19), (-14, 0), (18, 19)], width=1.2, color=GOLD_LIGHT)
+            elif wk == "spear":  # NEW Lanza de Rayo!
+                stroke_ink_polyline(ink, [(-58, 2), (34, -1)], width=4.2, color=INK_DARK)
+                for cx_r in (4, 15, 26):
+                    gold.rectangle(cx_r - 2, -7, 4, 13); gold.set_source_rgba(*PIG_TEAL_BRIGHT, 0.96); gold.fill()
+                gold.new_path(); gold.move_to(32, -1); gold.line_to(46, -9); gold.line_to(64, -1); gold.line_to(46, 7); gold.close_path()
+                gold.set_source_rgba(*PIG_TEAL_BRIGHT, 0.98); gold.fill()
+            elif wk == "tome":  # NEW Grimorio del Eco!
+                ink.new_path(); ink.move_to(-26, -12); ink.line_to(0, -6); ink.line_to(26, -12); ink.line_to(22, 12); ink.line_to(0, 17); ink.line_to(-22, 12); ink.close_path(); ink.fill()
+                gold.new_path(); gold.move_to(-20, -9); gold.line_to(0, -4); gold.line_to(20, -9); gold.line_to(17, 9); gold.line_to(0, 13); gold.line_to(-17, 9); gold.close_path()
+                gold.set_source_rgba(*PIG_VIOLET_PALE, 0.92); gold.fill()
+                draw_star_diamond(gold, 0, -13, 6.0, 2.0, fill_rgba=(*PIG_TEAL_BRIGHT, 0.98))
+            else:  # Void Revolver
+                ink.new_path(); ink.move_to(-42, 17); ink.curve_to(-34, 2, -22, 0, -12, 0); ink.line_to(-12, -10)
+                ink.line_to(46, -10); ink.line_to(52, -3); ink.line_to(44, 2); ink.line_to(22, 2); ink.line_to(16, 7); ink.line_to(-14, 2); ink.line_to(-30, 18); ink.close_path(); ink.fill()
+                gold.arc(-6, -5, 9.0, 0, math.tau); gold.set_source_rgba(*PIG_VIOLET_PALE, 0.98); gold.fill()
+                gold.arc(46, -14, 5.2, math.radians(-115), math.radians(115)); gold.set_line_width(1.6); gold.stroke()
+            ink.restore(); gold.restore()
+            if idx < len(kinds) - 1:
+                yy = float((wy + ys[idx + 1]) * 0.5)
+                stroke_ink_polyline(ink, [(lx_c - 66, yy), (lx_c + 66, yy)], width=0.9, color=INK_SEPIA, alpha=0.45)
+    return _overlay_cairo_on_pil(base, overlay, glow_tint=GOLD_MID, glow_strength=0.42)
+
+
+def draw_new_weapon_icon(name: str) -> Image.Image:
+    """2 New v3 Weapons: wpn_lanza_rayo & wpn_grimorio_eco (256x256 RGBA)."""
+    s_base, ctx = new_cairo_surface(ICON_S, ICON_S)
+    s_glow, glow = new_cairo_surface(ICON_S, ICON_S)
+    cx, cy = 128.0, 128.0
+
+    copper_g = cairo.LinearGradient(0, -18, 0, 18)
+    copper_g.add_color_stop_rgba(0.0, *PIG_COPPER_LIGHT, 1.0)
+    copper_g.add_color_stop_rgba(0.55, *PIG_COPPER, 1.0)
+    copper_g.add_color_stop_rgba(1.0, 0.34, 0.16, 0.08, 1.0)
+
+    if name == "wpn_lanza_rayo":
+        for c in (ctx, glow):
+            c.save(); c.translate(cx, cy); c.rotate(math.radians(-38.0))
+        # Long copper Tesla spear shaft + iron grip butt cap
+        ctx.rectangle(-122, -7, 152, 14)
+        _fill_and_ink(ctx, copper_g, 3.8, rim=(*GOLD_LIGHT, 0.45))
+        ctx.rectangle(-126, -11, 18, 22)
+        _fill_and_ink(ctx, gold_linear_pattern(-126, -11, -108, 11, 1.0), 3.4)
+        # 3 Glowing turquoise Tesla induction coils
+        for tx in (-26, -2, 22):
+            ctx.rectangle(tx - 6, -22, 12, 44)
+            _fill_and_ink(ctx, gold_linear_pattern(tx - 6, -22, tx + 6, 22, 1.0), 3.0)
+            glow.rectangle(tx - 3, -24, 6, 48)
+            glow.set_source_rgba(*PIG_TEAL_BRIGHT, 0.98); glow.fill()
+        # Flared collar guard
+        ctx.new_path(); ctx.move_to(32, -26); ctx.line_to(48, -14); ctx.line_to(48, 14); ctx.line_to(32, 26); ctx.close_path()
+        _fill_and_ink(ctx, gold_linear_pattern(32, -26, 48, 26, 1.0), 3.6)
+        # Sharp faceted glowing cyan crystal spearhead!
+        head = [(42, 0), (74, -24), (126, 0), (74, 24)]
+        glow.new_path(); glow.move_to(*head[0])
+        for p in head[1:]:
+            glow.line_to(*p)
+        glow.close_path()
+        hg = cairo.LinearGradient(42, -24, 126, 24)
+        hg.add_color_stop_rgba(0.0, *PIG_TEAL, 1.0)
+        hg.add_color_stop_rgba(0.45, *PIG_TEAL_BRIGHT, 1.0)
+        hg.add_color_stop_rgba(1.0, *INK_IVORY, 1.0)
+        _fill_and_ink(glow, hg, 3.4)
+        glow.move_to(44, 0); glow.line_to(120, 0)
+        glow.set_source_rgba(*INK_IVORY, 0.92); glow.set_line_width(2.6); glow.stroke()
+        # Jagged crackling electric arcs leaping between coils and tip!
+        for arc in [
+            [(-22, -22), (-10, -40), (4, -28), (18, -42), (38, -22)],
+            [(18, 26), (34, 42), (56, 22), (76, 36), (104, 12)],
+        ]:
+            stroke_ink_polyline(glow, arc, width=3.4, color=PIG_TEAL_BRIGHT, alpha=0.95)
+            stroke_ink_polyline(glow, arc, width=1.4, color=INK_IVORY, alpha=0.98)
+        for c in (ctx, glow):
+            c.restore()
+        tint = PIG_TEAL_BRIGHT
+
+    else:  # wpn_grimorio_eco (floating open iron-bound arcane grimoire!)
+        # Dark-leather & iron outer covers angled open heroically
+        ctx.save(); glow.save()
+        ctx.translate(cx, cy + 8); ctx.rotate(-0.14)
+        glow.translate(cx, cy + 8); glow.rotate(-0.14)
+        # Back cover bevel
+        ctx.new_path()
+        ctx.move_to(-96, -34); ctx.line_to(-6, -12); ctx.line_to(8, 2)
+        ctx.line_to(22, -12); ctx.line_to(102, -38); ctx.line_to(90, 56)
+        ctx.line_to(0, 74); ctx.line_to(-88, 52); ctx.close_path()
+        _fill_and_ink(ctx, (0.17, 0.11, 0.16, 1.0), 4.4, rim=(*GOLD_MID, 0.56))
+        # Gilded bronze corner brackets
+        for bx, by in [(-88, 44), (82, 48), (-90, -28), (94, -32)]:
+            ctx.arc(bx, by, 7.5, 0, math.tau)
+            _fill_and_ink(ctx, gold_linear_pattern(bx - 7, by - 7, bx + 7, by + 7, 1.0), 2.4)
+        # Fanned glowing parchment/arcane pages open upward!
+        for side in (-1, 1):
+            pts = [
+                (0, -14), (side * 42, -34), (side * 86, -24),
+                (side * 76, 48), (side * 34, 42), (0, 62),
+            ]
+            ctx.new_path(); ctx.move_to(*pts[0])
+            for p in pts[1:]:
+                ctx.line_to(*p)
+            ctx.close_path()
+            pg = cairo.LinearGradient(0, -34, side * 82, 56)
+            pg.add_color_stop_rgba(0.0, *INK_IVORY, 1.0)
+            pg.add_color_stop_rgba(0.65, 0.88, 0.81, 0.68, 1.0)
+            pg.add_color_stop_rgba(1.0, 0.62, 0.52, 0.44, 1.0)
+            _fill_and_ink(ctx, pg, 3.2)
+            # Glowing inked rune lines etched across pages
+            for ry in (-6, 10, 26):
+                stroke_ink_polyline(glow, [(side * 16, ry - 4), (side * 58, ry - 8)], width=3.0, color=PIG_VIOLET, alpha=0.88)
+        # Floating glowing cyan-violet echo rune ring rising above open spine!
+        glow.save(); glow.translate(0, -58); glow.scale(1.0, 0.44)
+        glow.arc(0, 0, 44.0, 0, math.tau)
+        glow.set_source_rgba(*PIG_TEAL_BRIGHT, 0.92); glow.set_line_width(4.8); glow.stroke()
+        glow.restore()
+        draw_star_diamond(glow, 0, -58, 28.0, 9.5, points=4, fill_rgba=(*PIG_VIOLET_PALE, 1.0), stroke_rgba=(*INK_DARK, 0.72), lw=2.0)
+        for sx, sy, sr in [(-46, -68, 8.0), (50, -64, 7.5), (0, -96, 6.5)]:
+            draw_star_diamond(glow, sx, sy, sr, sr * 0.28, points=4, fill_rgba=(*INK_IVORY, 0.98))
+        ctx.restore(); glow.restore()
+        tint = PIG_VIOLET_PALE
+
+    return composite_icon_layers(
+        surface_to_rgba(s_base), surface_to_rgba(s_glow),
+        glow_sigma=7.6, glow_strength=0.72, glow_tint=tint,
+        seed=sum(ord(c) for c in name) % 997,
+    )
+
+
+def draw_relic_icon(name: str) -> Image.Image:
+    """8 Circular Reliquary Medallions (Pactos del Eco) — 256x256 transparent RGBA."""
+    s_base, ctx = new_cairo_surface(ICON_S, ICON_S)
+    s_glow, glow = new_cairo_surface(ICON_S, ICON_S)
+    s_top, top = new_cairo_surface(ICON_S, ICON_S)
+    cx, cy = 128.0, 128.0
+
+    # Distinctive circular hammered-bronze & obsidian Reliquary backing!
+    meta = {
+        "relic_eco_dividido":   ((0.18, 0.14, 0.06), GOLD_LIGHT),
+        "relic_brasa":          ((0.22, 0.08, 0.05), (0.98, 0.44, 0.16)),
+        "relic_rebote":         ((0.06, 0.18, 0.19), PIG_TEAL_BRIGHT),
+        "relic_paso_fantasma":  ((0.15, 0.08, 0.22), PIG_VIOLET_PALE),
+        "relic_sifon":          ((0.06, 0.14, 0.24), (0.36, 0.80, 1.0)),
+        "relic_sobrecarga":     ((0.22, 0.16, 0.05), GOLD_LIGHT),
+        "relic_salto_sismico":  ((0.19, 0.11, 0.06), PIG_OCHRE_LIGHT),
+        "relic_oro":            ((0.18, 0.14, 0.05), GOLD_LIGHT),
+    }
+    bg_core, tint = meta[name]
+
+    ctx.arc(cx, cy, 108.0, 0, math.tau)
+    _fill_and_ink(ctx, gold_linear_pattern(22, 20, 234, 236, 1.0), 5.0)
+    ctx.arc(cx, cy, 92.0, 0, math.tau)
+    bg = cairo.RadialGradient(cx, cy - 12, 8, cx, cy, 96)
+    bg.add_color_stop_rgba(0.0, *bg_core, 1.0)
+    bg.add_color_stop_rgba(1.0, 0.04, 0.03, 0.04, 1.0)
+    ctx.set_source(bg); ctx.fill_preserve()
+    ctx.set_source_rgba(*INK_DARK, 0.92); ctx.set_line_width(3.4); ctx.stroke()
+    # 4 cardinal bronze relic lugs
+    for a in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
+        lx, ly = cx + math.cos(a) * 100.0, cy + math.sin(a) * 100.0
+        top.arc(lx, ly, 7.2, 0, math.tau)
+        _fill_and_ink(top, gold_linear_pattern(lx - 7, ly - 7, lx + 7, ly + 7, 1.0), 2.2)
+
+    if name == "relic_eco_dividido":
+        # Incoming arrow splitting through diamond prism into 3 fanning echo arrows!
+        glow.move_to(cx - 72, cy); glow.line_to(cx - 18, cy)
+        glow.set_source_rgba(*GOLD_MID, 0.96); glow.set_line_width(6.5); glow.stroke()
+        draw_star_diamond(glow, cx - 8, cy, 24.0, 14.0, points=4, fill_rgba=(*INK_IVORY, 0.98), stroke_rgba=(*INK_DARK, 0.8), lw=2.2)
+        for dy_t, ang in [(-46, -0.56), (0, 0.0), (46, 0.56)]:
+            tx, ty = cx + 62, cy + dy_t
+            glow.move_to(cx + 8, cy); glow.line_to(tx, ty)
+            glow.set_source_rgba(*GOLD_LIGHT, 0.98); glow.set_line_width(5.6); glow.stroke()
+            glow.save(); glow.translate(tx, ty); glow.rotate(ang)
+            glow.new_path(); glow.move_to(14, 0); glow.line_to(-10, -10); glow.line_to(-6, 0); glow.line_to(-10, 10); glow.close_path()
+            _fill_and_ink(glow, (*INK_IVORY, 1.0), 2.0); glow.restore()
+
+    elif name == "relic_brasa":
+        # Cracked glowing volcanic ember coal cradled in forged iron claws + flame!
+        fl = cubic_pts((cx, cy - 72), (cx - 28, cy - 36), (cx - 48, cy + 4), (cx - 24, cy + 44), 18)
+        fr = cubic_pts((cx, cy - 72), (cx + 28, cy - 36), (cx + 48, cy + 4), (cx + 24, cy + 44), 18)
+        glow.new_path(); glow.move_to(*fl[0])
+        for p in fl[1:] + list(reversed(fr)):
+            glow.line_to(*p)
+        glow.close_path()
+        fg = cairo.LinearGradient(cx, cy - 72, cx, cy + 44)
+        fg.add_color_stop_rgba(0.0, *INK_IVORY, 1.0); fg.add_color_stop_rgba(0.45, *GOLD_LIGHT, 1.0)
+        fg.add_color_stop_rgba(0.82, 0.94, 0.30, 0.12, 1.0); fg.add_color_stop_rgba(1.0, *PIG_CRIMSON, 1.0)
+        _fill_and_ink(glow, fg, 2.8)
+        # Iron cage claws cradling base
+        for ox in (-28, 0, 28):
+            stroke_tapered_curve(top, [(cx + ox, cy + 62), (cx + ox * 1.15, cy + 28), (cx + ox * 0.72, cy + 2)],
+                                 9.5, 6.2, 2.0, color=INK_DARK)
+        top.rectangle(cx - 38, cy + 50, 76, 14)
+        _fill_and_ink(top, gold_linear_pattern(cx - 38, cy + 50, cx + 38, cy + 64, 1.0), 2.4)
+
+    elif name == "relic_rebote":
+        # Two angled carved stone bumpers + ricocheting glowing teal-gold orb!
+        stroke_ink_polyline(top, [(cx - 64, cy - 12), (cx - 18, cy - 58)], width=13.0, color=(0.56, 0.56, 0.62))
+        stroke_ink_polyline(top, [(cx + 18, cy + 58), (cx + 64, cy + 12)], width=13.0, color=(0.56, 0.56, 0.62))
+        bounce = [(cx - 62, cy + 50), (cx - 32, cy - 28), (cx + 34, cy + 28), (cx + 64, cy - 48)]
+        glow.save(); glow.set_dash([8.0, 6.0]); glow.set_source_rgba(*PIG_TEAL_BRIGHT, 0.96); glow.set_line_width(5.2)
+        glow.move_to(*bounce[0])
+        for p in bounce[1:]:
+            glow.line_to(*p)
+        glow.stroke(); glow.restore()
+        glow.arc(cx + 64, cy - 48, 16.0, 0, math.tau)
+        _fill_and_ink(glow, (*INK_IVORY, 1.0), 2.6)
+        for px, py in bounce[1:3]:
+            draw_star_diamond(glow, px, py, 14.0, 4.5, fill_rgba=(*GOLD_LIGHT, 0.98))
+
+    elif name == "relic_paso_fantasma":
+        # Hooded phantom dash trail sweeping past glowing spiked shadow-mine!
+        for off, a in [(-42, 0.30), (-20, 0.55)]:
+            glow.save(); glow.translate(cx + off, cy - 6); glow.scale(0.85, 1.0)
+            glow.new_path(); glow.move_to(-16, 46); glow.line_to(-14, -6); glow.line_to(2, -48)
+            glow.line_to(20, -6); glow.line_to(24, 46); glow.close_path()
+            glow.set_source_rgba(*PIG_VIOLET_PALE, a); glow.fill(); glow.restore()
+        # Foreground spiked shadow-mine pulsing violet
+        draw_star_diamond(glow, cx + 28, cy + 26, 36.0, 18.0, points=8,
+                          fill_rgba=(*PIG_VIOLET, 0.98), stroke_rgba=(*INK_DARK, 0.9), lw=2.4)
+        glow.arc(cx + 28, cy + 26, 12.0, 0, math.tau)
+        _fill_and_ink(glow, (*INK_IVORY, 0.98), 2.0)
+
+    elif name == "relic_sifon":
+        # Azure ward shield pulling swirling cyan soul-tendrils into chalice crest!
+        for side in (-1, 1):
+            sw = cubic_pts((cx + side * 64, cy + 40), (cx + side * 72, cy - 16), (cx + side * 24, cy - 12), (cx, cy - 38), 20)
+            stroke_tapered_curve(glow, sw, 2.5, 6.5, 3.0, color=PIG_TEAL_BRIGHT, alpha=0.95)
+        shield_p = [(cx, cy - 68), (cx + 44, cy - 50), (cx + 38, cy + 12), (cx, cy + 64), (cx - 38, cy + 12), (cx - 44, cy - 50)]
+        glow.new_path(); glow.move_to(*shield_p[0])
+        for p in shield_p[1:]:
+            glow.line_to(*p)
+        glow.close_path()
+        sg = cairo.LinearGradient(cx, cy - 68, cx, cy + 64)
+        sg.add_color_stop_rgba(0.0, 0.78, 0.96, 1.0, 1.0); sg.add_color_stop_rgba(1.0, 0.14, 0.42, 0.78, 1.0)
+        _fill_and_ink(glow, sg, 3.0)
+        draw_star_diamond(glow, cx, cy - 4, 24.0, 9.0, points=4, fill_rgba=(*INK_IVORY, 0.98))
+
+    elif name == "relic_sobrecarga":
+        # Cracking brass arcane gauge overflowing golden lightning & nova star!
+        top.arc(cx, cy, 48.0, 0, math.tau); top.set_source_rgba(*GOLD_MID, 0.85); top.set_line_width(6.5); top.stroke()
+        draw_star_diamond(glow, cx, cy, 76.0, 22.0, points=8,
+                          fill_rgba=gold_linear_pattern(cx - 72, cy - 72, cx + 72, cy + 72, 1.0),
+                          stroke_rgba=(*INK_DARK, 0.8), lw=2.0)
+        # Sharp lightning bolt down center
+        bolt = [(cx + 12, cy - 66), (cx - 18, cy - 2), (cx + 6, cy - 2), (cx - 14, cy + 64), (cx + 22, cy - 12), (cx - 4, cy - 12)]
+        glow.new_path(); glow.move_to(*bolt[0])
+        for p in bolt[1:]:
+            glow.line_to(*p)
+        glow.close_path(); _fill_and_ink(glow, (*INK_IVORY, 1.0), 2.4)
+
+    elif name == "relic_salto_sismico":
+        # Plunging heavy iron boot/weight cracking stone with concentric gold shockwave rings!
+        for rx, ry, lw, a in [(72, 22, 5.2, 0.92), (48, 14, 4.2, 0.98)]:
+            glow.save(); glow.translate(cx, cy + 38); glow.scale(1.0, ry / rx)
+            glow.arc(0, 0, rx, 0, math.tau)
+            glow.set_source_rgba(*GOLD_LIGHT, a); glow.set_line_width(lw); glow.stroke(); glow.restore()
+        # Downward arrow/hammer impact plunging into rings
+        top.new_path(); top.move_to(cx - 22, cy - 66); top.line_to(cx + 22, cy - 66)
+        top.line_to(cx + 22, cy - 8); top.line_to(cx + 46, cy - 8); top.line_to(cx, cy + 38)
+        top.line_to(cx - 46, cy - 8); top.line_to(cx - 22, cy - 8); top.close_path()
+        _fill_and_ink(top, gold_linear_pattern(cx - 46, cy - 66, cx + 46, cy + 38, 1.0), 3.4)
+        glow.move_to(cx, cy - 52); glow.line_to(cx, cy + 20)
+        glow.set_source_rgba(*INK_IVORY, 0.92); glow.set_line_width(4.2); glow.stroke()
+
+    else:  # relic_oro (stitched leather pouch bursting stamped sovereign coins!)
+        # Stitched leather pouch silhouette
+        ctx.new_path(); ctx.move_to(cx - 24, cy - 28); ctx.line_to(cx - 56, cy + 20)
+        ctx.curve_to(cx - 58, cy + 66, cx + 58, cy + 66, cx + 56, cy + 20)
+        ctx.line_to(cx + 24, cy - 28); ctx.close_path()
+        _fill_and_ink(ctx, (0.38, 0.22, 0.12, 1.0), 4.0)
+        # Flared pouch neck + brass tie cord
+        ctx.new_path(); ctx.move_to(cx - 24, cy - 28); ctx.line_to(cx - 38, cy - 56); ctx.line_to(cx + 38, cy - 56); ctx.line_to(cx + 24, cy - 28); ctx.close_path()
+        _fill_and_ink(ctx, (0.30, 0.17, 0.09, 1.0), 3.4)
+        top.rectangle(cx - 30, cy - 34, 60, 12); _fill_and_ink(top, gold_linear_pattern(cx - 30, cy - 34, cx + 30, cy - 22, 1.0), 2.4)
+        # Bursting stamped gold coins peeking out & glinting!
+        for ox, oy, rr in [(-20, -48, 14), (2, -56, 16), (22, -46, 13), (38, 44, 15), (-36, 48, 14)]:
+            glow.arc(cx + ox, cy + oy, rr, 0, math.tau)
+            _fill_and_ink(glow, gold_linear_pattern(cx + ox - rr, cy + oy - rr, cx + ox + rr, cy + oy + rr, 1.0), 2.6)
+        draw_star_diamond(glow, cx + 2, cy + 24, 22.0, 7.5, points=4, fill_rgba=(*GOLD_LIGHT, 0.96))
+
+    return composite_icon_layers(
+        surface_to_rgba(s_base), surface_to_rgba(s_glow), top_rgba=surface_to_rgba(s_top),
+        glow_sigma=7.2, glow_strength=0.66, glow_tint=tint,
+        seed=sum(ord(c) for c in name) % 997,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Contact Sheets & Integrity Audit
 # ---------------------------------------------------------------------------
 def build_icon_contact_sheet(icon_paths: list[Path], out_path: Path) -> None:
-    cols, rows = 6, 3
-    cell, pad, header = 200, 22, 54
+    cols = 6
+    rows = max(1, (len(icon_paths) + cols - 1) // cols)
+    cell, pad, header = 180, 20, 54
     w = pad + cols * (cell + pad)
-    h = header + pad + rows * (cell + pad + 26)
+    h = header + pad + rows * (cell + pad + 24)
     sheet = Image.new("RGB", (w, h), (28, 25, 30))
     draw = ImageDraw.Draw(sheet)
     try:
-        font = ImageFont.truetype("C:/Windows/Fonts/consola.ttf", 14)
-        title_font = ImageFont.truetype("C:/Windows/Fonts/consolab.ttf", 22)
+        font = ImageFont.truetype("C:/Windows/Fonts/consola.ttf", 13)
+        title_font = ImageFont.truetype("C:/Windows/Fonts/consolab.ttf", 21)
     except OSError:
         font = title_font = ImageFont.load_default()
-    draw.text((pad, 16), "DARK-PARCHMENT UI ICON CONTACT SHEET (17 x 256x256 RGBA)", fill=(238, 206, 138), font=title_font)
+    draw.text((pad, 16), f"DARK-PARCHMENT UI ICON CONTACT SHEET ({len(icon_paths)} x 256x256 RGBA)", fill=(238, 206, 138), font=title_font)
 
     checker = Image.new("RGBA", (cell, cell), (42, 38, 44, 255))
     cd = ImageDraw.Draw(checker)
-    for y in range(0, cell, 16):
-        for x in range(0, cell, 16):
-            if ((x // 16) + (y // 16)) % 2 == 0:
-                cd.rectangle([x, y, x + 15, y + 15], fill=(56, 52, 58, 255))
+    for y in range(0, cell, 15):
+        for x in range(0, cell, 15):
+            if ((x // 15) + (y // 15)) % 2 == 0:
+                cd.rectangle([x, y, x + 14, y + 14], fill=(56, 52, 58, 255))
 
     for idx, path in enumerate(icon_paths):
         r, c = divmod(idx, cols)
-        x, y = pad + c * (cell + pad), header + pad + r * (cell + pad + 26)
+        x, y = pad + c * (cell + pad), header + pad + r * (cell + pad + 24)
         sheet.paste(checker.convert("RGB"), (x, y))
         im = Image.open(path).convert("RGBA").resize((cell, cell), Image.Resampling.LANCZOS)
         sheet.paste(im, (x, y), im)
         draw.rectangle([x, y, x + cell, y + cell], outline=(110, 92, 64), width=1)
-        draw.text((x + 4, y + cell + 5), path.stem, fill=(224, 212, 188), font=font)
+        draw.text((x + 4, y + cell + 4), path.stem, fill=(224, 212, 188), font=font)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path, "PNG")
@@ -2553,14 +3402,17 @@ def verify_outputs(codex_paths: list[Path], icon_paths: list[Path]) -> None:
         for e in errors:
             print(f"[FAIL] {e}", file=sys.stderr)
         sys.exit(1)
-    print(f"[OK] Verified {len(codex_paths)} codex pages + {len(icon_paths)} UI icons (21/21 pass).")
+    total = len(codex_paths) + len(icon_paths)
+    print(f"[OK] Verified {len(codex_paths)} codex pages + {len(icon_paths)} UI icons ({total}/{total} pass).")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate codex pages and dark-roguelike UI icons.")
+    parser = argparse.ArgumentParser(description="Generate v3 codex pages and dark-roguelike UI icons.")
     parser.add_argument("--contact-sheet", type=Path, default=None)
+    parser.add_argument("--v3-new", action="store_true",
+                        help="Build only the 5 v3 codex pages + 10 new UI icons (leaves existing 17 UI icons untouched).")
     parser.add_argument("--only", type=str, default=None,
-                        help="Comma-separated subset of codex page stems to regenerate (e.g. page_3_errantes,page_4_pacto).")
+                        help="Comma-separated subset of asset stems to regenerate.")
     args = parser.parse_args()
 
     CODEX_DIR.mkdir(parents=True, exist_ok=True)
@@ -2568,13 +3420,15 @@ def main() -> None:
 
     only_set = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
 
+    v3_codex = [
+        ("page_1_fractura.png", build_page_1_fractura),
+        ("page_2_reinos.png", build_page_2_reinos),
+        ("page_3_hombre_vacio.png", build_page_3_hombre_vacio),
+        ("page_4_errantes.png", build_page_4_errantes),
+        ("page_5_pacto.png", build_page_5_pacto),
+    ]
     codex_paths: list[Path] = []
-    for fname, fn in [
-        ("page_1_caida.png", build_page_1_caida),
-        ("page_2_hombre_vacio.png", build_page_2_hombre_vacio),
-        ("page_3_errantes.png", build_page_3_errantes),
-        ("page_4_pacto.png", build_page_4_pacto),
-    ]:
+    for fname, fn in v3_codex:
         out = CODEX_DIR / fname
         if only_set is None or fname in only_set or out.stem in only_set:
             img = fn()
@@ -2582,27 +3436,48 @@ def main() -> None:
             print(f"Generated codex: {out.relative_to(ROOT)} ({img.size[0]}x{img.size[1]} {img.mode})")
         codex_paths.append(out)
 
-    icon_names = [
+    existing_ui = [
         *[f"portrait_{r}" for r in ("nilo", "sera", "bram")],
         *[f"ult_{r}" for r in ("nilo", "sera", "bram")],
         "wpn_pistola_chispa", "wpn_escopeta_cobre", "wpn_rifle_runico",
         "wpn_baculo_brasas", "wpn_ballesta_doble", "wpn_canon_eco", "wpn_revolver_vacio",
         "icon_hp", "icon_shield", "icon_coin", "icon_shard",
     ]
-    icon_paths: list[Path] = [UI_DIR / f"{nm}.png" for nm in icon_names]
-    if only_set is None:
+    new_weapons = ["wpn_lanza_rayo", "wpn_grimorio_eco"]
+    new_relics = [
+        "relic_eco_dividido", "relic_brasa", "relic_rebote", "relic_paso_fantasma",
+        "relic_sifon", "relic_sobrecarga", "relic_salto_sismico", "relic_oro",
+    ]
+    all_ui_names = [*existing_ui, *new_weapons, *new_relics]
+    icon_paths: list[Path] = [UI_DIR / f"{nm}.png" for nm in all_ui_names]
+
+    if not args.v3_new:
         for role in ("nilo", "sera", "bram"):
-            draw_hero_portrait(role).save(UI_DIR / f"portrait_{role}.png", "PNG", optimize=True)
+            nm = f"portrait_{role}"
+            if only_set is None or nm in only_set:
+                draw_hero_portrait(role).save(UI_DIR / f"{nm}.png", "PNG", optimize=True)
         for role in ("nilo", "sera", "bram"):
-            draw_ult_emblem(role).save(UI_DIR / f"ult_{role}.png", "PNG", optimize=True)
+            nm = f"ult_{role}"
+            if only_set is None or nm in only_set:
+                draw_ult_emblem(role).save(UI_DIR / f"{nm}.png", "PNG", optimize=True)
         for wpn in (
             "wpn_pistola_chispa", "wpn_escopeta_cobre", "wpn_rifle_runico",
             "wpn_baculo_brasas", "wpn_ballesta_doble", "wpn_canon_eco", "wpn_revolver_vacio",
         ):
-            draw_weapon_icon(wpn).save(UI_DIR / f"{wpn}.png", "PNG", optimize=True)
+            if only_set is None or wpn in only_set:
+                draw_weapon_icon(wpn).save(UI_DIR / f"{wpn}.png", "PNG", optimize=True)
         for emb in ("icon_hp", "icon_shield", "icon_coin", "icon_shard"):
-            draw_hud_emblem(emb).save(UI_DIR / f"{emb}.png", "PNG", optimize=True)
-        print(f"Generated {len(icon_paths)} UI icons in {UI_DIR.relative_to(ROOT)}/")
+            if only_set is None or emb in only_set:
+                draw_hud_emblem(emb).save(UI_DIR / f"{emb}.png", "PNG", optimize=True)
+
+    for wpn in new_weapons:
+        if only_set is None or wpn in only_set:
+            draw_new_weapon_icon(wpn).save(UI_DIR / f"{wpn}.png", "PNG", optimize=True)
+            print(f"Generated weapon icon: assets/ui/{wpn}.png")
+    for rel in new_relics:
+        if only_set is None or rel in only_set:
+            draw_relic_icon(rel).save(UI_DIR / f"{rel}.png", "PNG", optimize=True)
+            print(f"Generated relic icon: assets/ui/{rel}.png")
 
     verify_outputs(codex_paths, icon_paths)
 
