@@ -26,6 +26,7 @@ var _rooms: Dictionary = {} # room_id -> RoomInstance3D
 var _active_room: RoomInstance3D = null
 var _active_enemies: Array[EnemyBase3D] = []
 var _started_combat_rooms: Dictionary = {}
+var _floor_build_token: int = 0
 var _room_waves_left: int = 0
 var _active_combat_room_id: String = ""
 var _active_marek: NpcMarek
@@ -154,12 +155,23 @@ func _spawn_player_and_camera() -> void:
 
 
 func build_subchapter(sub_chapter: int, seed_val: int) -> void:
+	_floor_build_token += 1
+	var my_token: int = _floor_build_token
 	_clear_floor()
 	var rs: RunStateNode = _ensure_run_state()
 	rs.sub_chapter = clampi(sub_chapter, 1, 5)
 	_boss_defeated_flag = false
 	_active_combat_room_id = ""
 	_room_waves_left = 0
+
+	# Move player & recruited companion to safe origin BEFORE instancing ANY new floor rooms
+	# so old portal coordinates can NEVER overlap a new floor's COMBAT InnerTrigger!
+	if _player != null and is_instance_valid(_player):
+		_player.global_position = Vector3(0.0, 0.05, 2.5)
+		_player.velocity = Vector3.ZERO
+	if _vela != null and is_instance_valid(_vela) and _vela.is_recruited:
+		_vela.global_position = Vector3(-2.0, 0.05, 3.9)
+		_vela.velocity = Vector3.ZERO
 
 	_floor_root = Node3D.new()
 	_floor_root.name = "FloorRoot_%d_%d" % [rs.chapter, rs.sub_chapter]
@@ -181,6 +193,7 @@ func build_subchapter(sub_chapter: int, seed_val: int) -> void:
 		var rdata: Dictionary = r_raw as Dictionary
 		var room := RoomInstance3D.new()
 		room.name = "Room_" + String(rdata.get("id", "x"))
+		room.set_triggers_armed(false)
 		_floor_root.add_child(room)
 		room.setup(rdata)
 		room.room_entered.connect(_on_room_entered)
@@ -199,6 +212,7 @@ func build_subchapter(sub_chapter: int, seed_val: int) -> void:
 		start_room.set_visited(true)
 		var spawn_pt: Vector3 = start_room.get_world_center() + Vector3(0.0, 0.05, 2.5)
 		_player.global_position = spawn_pt
+		_player.velocity = Vector3.ZERO
 		_camera_rig.clear_world_bounds()
 		_camera_rig.base_offset = Vector3(0.0, 12.2, 8.6)
 		_camera_rig.set_zoom_factor(1.06, true)
@@ -217,6 +231,16 @@ func build_subchapter(sub_chapter: int, seed_val: int) -> void:
 
 	if rs.sub_chapter == 5 and _world_env != null and _world_env.environment != null:
 		_world_env.environment.fog_light_color = Color("#181224")
+
+	call_deferred("_arm_floor_triggers", my_token)
+
+
+func _arm_floor_triggers(token: int) -> void:
+	if token != _floor_build_token or not is_inside_tree():
+		return
+	for r in _rooms.values():
+		if r is RoomInstance3D and is_instance_valid(r):
+			(r as RoomInstance3D).set_triggers_armed(true)
 
 
 func _clear_floor() -> void:
@@ -238,6 +262,8 @@ func _clear_floor() -> void:
 		_vela.queue_free()
 		_vela = null
 	if _floor_root != null and is_instance_valid(_floor_root):
+		if _floor_root.get_parent() == self:
+			remove_child(_floor_root)
 		_floor_root.queue_free()
 		_floor_root = null
 	# Clear transient floating text/shockwave/beam FX attached directly to controller.

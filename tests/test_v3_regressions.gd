@@ -9,6 +9,7 @@ func run_suite(t: SceneTree) -> bool:
 	await test_jump_parabola_and_never_clips_below_floor(t)
 	await test_procedural_subchapters_1_1_to_1_5_and_relic_synergies(t)
 	await test_entering_combat_room_via_trigger_spawns_mobs_and_unlocks_on_clear(t)
+	await test_subchapter_transition_never_preseals_rooms_from_old_player_pos(t)
 	return true
 
 
@@ -247,6 +248,70 @@ func test_entering_combat_room_via_trigger_spawns_mobs_and_unlocks_on_clear(t: S
 		await t.physics_frame
 		t.assert_true(b_room.is_sealed(), "BOSS room seals door on real trigger entry")
 		t.assert_true(dung.call("get_boss") != null, "BOSS El Hombre Vacio spawns on real trigger entry")
+
+	var autoload_rs := t.root.get_node_or_null("RunState") as RunStateNode
+	if autoload_rs != null:
+		autoload_rs.sub_chapter = 1
+	dung.queue_free()
+	await t.process_frame
+	await t.process_frame
+
+
+func test_subchapter_transition_never_preseals_rooms_from_old_player_pos(t: SceneTree) -> void:
+	# Exact live-play bug reproduction: player standing on the world coordinate of 1-2's first COMBAT room
+	# when transitioning from 1-1 -> 1-2 must NOT trigger/seal any room on 1-2!
+	var preview_1_2: Dictionary = FloorGenerator.generate_floor(2, 4242)
+	var target_combat_pos := Vector3.ZERO
+	for r in (preview_1_2.get("rooms", []) as Array):
+		if r is Dictionary and String((r as Dictionary).get("type", "")) == "COMBAT":
+			var grid_pos: Vector2i = (r as Dictionary).get("grid_pos", Vector2i.ZERO) as Vector2i
+			target_combat_pos = FloorGenerator.grid_to_world(grid_pos)
+			break
+
+	var dung_scene: PackedScene = load("res://scenes/cap1_mazmorra.tscn") as PackedScene
+	var dung := dung_scene.instantiate() as Node3D
+	t.root.add_child(dung)
+	await t.process_frame
+	await t.process_frame
+
+	dung.call("build_subchapter", 1, 1111)
+	await t.physics_frame
+	await t.physics_frame
+
+	# Park player right over 1-2's future COMBAT room center!
+	var player := dung.call("get_player") as Player3D
+	player.global_position = target_combat_pos + Vector3(0.0, 0.05, 0.0)
+	await t.physics_frame
+
+	# Transition to 1-2 using seed 4242.
+	dung.call("build_subchapter", 2, 4242)
+	for _i in range(4):
+		await t.physics_frame
+
+	var start_r := dung.call("find_room_by_type", "START") as RoomInstance3D
+	t.assert_true(start_r != null, "1-2 has START room")
+	if start_r != null:
+		t.assert_true(player.global_position.distance_to(start_r.get_world_center()) < 4.8, "player safely placed in 1-2 START room")
+
+	var sealed_count: int = 0
+	for r in (dung.call("get_rooms") as Dictionary).values():
+		if r is RoomInstance3D and (r as RoomInstance3D).is_sealed():
+			sealed_count += 1
+	t.assert_eq(sealed_count, 0, "NO rooms pre-sealed after 1-1 -> 1-2 transition")
+	t.assert_eq((dung.call("get_active_enemies") as Array).size(), 0, "NO phantom enemies spawned before entering combat room")
+
+	# Now actually enter 1-2's COMBAT room -> doors MUST seal and spawn >= 3 mobs!
+	var c_room := dung.call("find_room_by_type", "COMBAT") as RoomInstance3D
+	t.assert_true(c_room != null, "1-2 has COMBAT room")
+	if c_room != null:
+		player.global_position = c_room.get_world_center() + Vector3(0.0, 0.05, 0.0)
+		await t.physics_frame
+		await t.physics_frame
+		c_room.call("_deferred_handle_player_entry")
+		await t.process_frame
+		await t.physics_frame
+		t.assert_true(c_room.is_sealed(), "1-2 COMBAT room seals properly when actually entered")
+		t.assert_true((dung.call("get_active_enemies") as Array).size() >= 3, "1-2 COMBAT room spawns >= 3 mobs on real entry")
 
 	var autoload_rs := t.root.get_node_or_null("RunState") as RunStateNode
 	if autoload_rs != null:

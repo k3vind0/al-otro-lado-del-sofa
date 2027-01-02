@@ -61,6 +61,9 @@ var _combat_triggered: bool = false
 var _built: bool = false
 var _elapsed: float = 0.0
 var _in_physics_callback: bool = false
+var _triggers_armed: bool = true
+var _pending_entry_body: Node3D = null
+var _entry_deferred_queued: bool = false
 
 var _room_mesh_root: Node3D = null
 var _room_center_offset_local: Vector3 = Vector3.ZERO
@@ -544,7 +547,7 @@ func _build_inner_trigger() -> void:
 	_inner_trigger.name = "InnerTrigger"
 	_inner_trigger.collision_layer = 0
 	_inner_trigger.collision_mask = V2Constants.LAYER_PLAYER
-	_inner_trigger.monitoring = true
+	_inner_trigger.monitoring = _triggers_armed
 	_inner_trigger.monitorable = false
 
 	var col := CollisionShape3D.new()
@@ -560,18 +563,45 @@ func _build_inner_trigger() -> void:
 	add_child(_inner_trigger)
 
 
+func set_triggers_armed(armed: bool) -> void:
+	_triggers_armed = armed
+	if not armed:
+		_pending_entry_body = null
+		_in_physics_callback = false
+		_entry_deferred_queued = false
+	if _inner_trigger != null:
+		_inner_trigger.set_deferred("monitoring", armed)
+
+
 func _on_inner_trigger_body_entered(body: Node3D) -> void:
-	if body == null:
+	if not _triggers_armed or body == null:
 		return
 	var is_player: bool = body.is_in_group(V2Constants.GROUP_PLAYER) or (body.collision_layer & V2Constants.LAYER_PLAYER) != 0
 	if not is_player:
 		return
+	_pending_entry_body = body
 	_in_physics_callback = true
-	call_deferred("_deferred_handle_player_entry")
+	if not _entry_deferred_queued:
+		_entry_deferred_queued = true
+		call_deferred("_deferred_handle_player_entry", body)
 
 
-func _deferred_handle_player_entry() -> void:
+func _deferred_handle_player_entry(arg_body: Node3D = null) -> void:
+	var from_signal: bool = _in_physics_callback or (arg_body != null)
+	var body: Node3D = arg_body if arg_body != null else _pending_entry_body
+	_entry_deferred_queued = false
 	_in_physics_callback = false
+	_pending_entry_body = null
+	if not _triggers_armed:
+		return
+	if from_signal and (body == null or not is_instance_valid(body)):
+		return
+	if body != null and is_instance_valid(body) and body.is_inside_tree():
+		var local_p: Vector3 = to_local(body.global_position) - _room_center_offset_local
+		var half_w: float = maxf(3.0, _half_extent.x - TRIGGER_INSET)
+		var half_d: float = maxf(3.0, _half_extent.y - TRIGGER_INSET)
+		if absf(local_p.x) > half_w + 0.5 or absf(local_p.z) > half_d + 0.5:
+			return
 	set_visited(true)
 	if auto_seal_on_entry and (_room_type == "COMBAT" or _room_type == "BOSS") and not _cleared and not _combat_triggered:
 		_combat_triggered = true
@@ -930,6 +960,8 @@ func _process(dt: float) -> void:
 
 
 func seal_all_doors(play_audio: bool = true) -> void:
+	if _room_type == "START":
+		return
 	var changed: bool = not _sealed
 	_sealed = true
 
