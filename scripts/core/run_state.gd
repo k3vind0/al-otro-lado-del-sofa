@@ -1,20 +1,24 @@
 class_name RunStateNode
 extends Node
 ## Active roguelike run state (Autoload "RunState" or standalone RunStateNode.new() in tests).
-## Enforces true permadeath reset on start_new_run() and clean carry-over on advance_to_next_chapter().
+## Supports sub-chapters 1-1..1-5, Pactos del Eco (relics), statue blessing, permadeath reset, and Ch.2 carry-over.
 
 signal hp_shield_changed(hp: int, max_hp: int, shield: int, max_shield: int)
 signal currency_changed(gold: int, shards_earned: int)
 signal ult_changed(charge: float, max_charge: float, ready: bool)
 signal weapons_changed(weapons: Array, active_idx: int)
 signal run_started(hero_id: String, chapter: int)
+signal sub_chapter_advanced(chapter: int, sub_chapter: int)
 signal chapter_advanced(new_chapter: int)
+signal relic_added(relic_id: String)
+signal statue_blessing_changed(blessing_id: String)
 signal companion_status_changed(recruited: bool)
 signal shield_broken
 signal player_permadeath
 
 var active: bool = false
 var chapter: int = 1
+var sub_chapter: int = 1
 var hero_id: String = "nilo"
 
 var hp: int = V2Constants.BASE_MAX_HP
@@ -28,11 +32,14 @@ var ult_charge: float = 0.0
 
 var weapons: Array[Dictionary] = [{"id": "pistola_chispa", "tier": 1}]
 var active_weapon_idx: int = 0
+var active_relics: Array[String] = []
+var statue_blessing: String = ""
 
 var companion_recruited: bool = false
 var rooms_cleared: int = 0
 var enemies_killed: int = 0
 var boss_defeated: bool = false
+var _kill_counter_siphon: int = 0
 
 # Snapshot of Lobby permanent upgrade levels active during this run
 var hp_level: int = 0
@@ -62,6 +69,10 @@ func get_save_meta() -> MetaSave:
 	return meta
 
 
+func get_floor_label() -> String:
+	return "%d-%d" % [chapter, sub_chapter]
+
+
 func start_new_run(meta_override: MetaSave = null) -> void:
 	if meta_override != null:
 		meta = meta_override
@@ -79,6 +90,7 @@ func start_new_run(meta_override: MetaSave = null) -> void:
 
 	active = true
 	chapter = 1
+	sub_chapter = 1
 	max_hp = V2Constants.BASE_MAX_HP + hp_level + hp_bonus
 	hp = max_hp
 	max_shield = V2Constants.BASE_MAX_SHIELD + shield_level + sh_bonus
@@ -91,6 +103,9 @@ func start_new_run(meta_override: MetaSave = null) -> void:
 	var starter: String = str(hero_data.get("starter_weapon", "pistola_chispa"))
 	weapons = [{"id": starter, "tier": 1}]
 	active_weapon_idx = 0
+	active_relics = []
+	statue_blessing = ""
+	_kill_counter_siphon = 0
 
 	companion_recruited = false
 	rooms_cleared = 0
@@ -101,12 +116,25 @@ func start_new_run(meta_override: MetaSave = null) -> void:
 	currency_changed.emit(gold, shards_earned)
 	ult_changed.emit(ult_charge, V2Constants.ULT_MAX_CHARGE, is_ult_ready())
 	weapons_changed.emit(weapons.duplicate(true), active_weapon_idx)
+	statue_blessing_changed.emit(statue_blessing)
 	companion_status_changed.emit(companion_recruited)
 	run_started.emit(hero_id, chapter)
 
 
+func advance_sub_chapter() -> void:
+	if sub_chapter < V2Constants.MAX_SUB_CHAPTER:
+		sub_chapter += 1
+		boss_defeated = false
+		shield = max_shield
+		sub_chapter_advanced.emit(chapter, sub_chapter)
+		hp_shield_changed.emit(hp, max_hp, shield, max_shield)
+	else:
+		advance_to_next_chapter()
+
+
 func advance_to_next_chapter() -> void:
 	chapter += 1
+	sub_chapter = 1
 	boss_defeated = false
 	shield = max_shield
 	if hp < max_hp:
@@ -130,6 +158,36 @@ func end_run_and_bank_shards(meta_override: MetaSave = null, victory: bool = fal
 	active = false
 	currency_changed.emit(gold, shards_earned)
 	return banked
+
+
+func has_relic(relic_id: String) -> bool:
+	return active_relics.has(relic_id)
+
+
+func add_relic(relic_id: String) -> bool:
+	if not RelicDB.has_relic(relic_id) or active_relics.has(relic_id):
+		return false
+	active_relics.append(relic_id)
+	relic_added.emit(relic_id)
+	return true
+
+
+func set_statue_blessing(blessing_id: String) -> void:
+	statue_blessing = blessing_id
+	statue_blessing_changed.emit(statue_blessing)
+
+
+func get_chest_cost_multiplier() -> float:
+	return 0.75 if has_relic("bolsillos_oro") else 1.0
+
+
+func record_enemy_kill() -> void:
+	enemies_killed += 1
+	if has_relic("sifon_egida"):
+		_kill_counter_siphon += 1
+		if _kill_counter_siphon >= 5:
+			_kill_counter_siphon = 0
+			regen_shield(1)
 
 
 func get_active_weapon() -> Dictionary:
@@ -223,6 +281,8 @@ func add_gold(amount: int) -> int:
 	if amount <= 0:
 		return 0
 	var mult: float = 1.0 + float(gold_level) * V2Constants.META_GOLD_PER_LEVEL
+	if has_relic("bolsillos_oro"):
+		mult *= 1.40
 	var gained: int = maxi(1, int(round(float(amount) * mult)))
 	gold += gained
 	currency_changed.emit(gold, shards_earned)
@@ -250,6 +310,8 @@ func add_ult_charge(amount: float) -> void:
 	var hero_data: Dictionary = HeroDB.get_hero(hero_id)
 	var hero_mult: float = float(hero_data.get("ult_charge_mult", 1.0))
 	var meta_mult: float = 1.0 + float(ult_level) * V2Constants.META_ULT_PER_LEVEL
+	if has_relic("sobrecarga_rapida"):
+		meta_mult *= 1.35
 	ult_charge = clampf(ult_charge + amount * hero_mult * meta_mult, 0.0, V2Constants.ULT_MAX_CHARGE)
 	ult_changed.emit(ult_charge, V2Constants.ULT_MAX_CHARGE, is_ult_ready())
 
@@ -264,6 +326,21 @@ func consume_ult() -> bool:
 	ult_charge = 0.0
 	ult_changed.emit(ult_charge, V2Constants.ULT_MAX_CHARGE, false)
 	return true
+
+
+func modify_max_hp(delta_hp: int) -> void:
+	max_hp = maxi(1, max_hp + delta_hp)
+	hp = clampi(hp, 1, max_hp)
+	hp_shield_changed.emit(hp, max_hp, shield, max_shield)
+
+
+func modify_max_shield(delta_sh: int, refill: bool = true) -> void:
+	max_shield = maxi(1, max_shield + delta_sh)
+	if refill:
+		shield = max_shield
+	else:
+		shield = clampi(shield, 0, max_shield)
+	hp_shield_changed.emit(hp, max_hp, shield, max_shield)
 
 
 func apply_damage(amount: int) -> Dictionary:
@@ -332,6 +409,7 @@ func serialize_for_next_chapter() -> Dictionary:
 	return {
 		"active": active,
 		"chapter": chapter,
+		"sub_chapter": sub_chapter,
 		"hero_id": hero_id,
 		"hp": hp,
 		"max_hp": max_hp,
@@ -342,6 +420,8 @@ func serialize_for_next_chapter() -> Dictionary:
 		"ult_charge": ult_charge,
 		"weapons": weapons.duplicate(true),
 		"active_weapon_idx": active_weapon_idx,
+		"active_relics": active_relics.duplicate(),
+		"statue_blessing": statue_blessing,
 		"companion_recruited": companion_recruited,
 		"rooms_cleared": rooms_cleared,
 		"enemies_killed": enemies_killed,
@@ -357,6 +437,7 @@ func serialize_for_next_chapter() -> Dictionary:
 func load_from_chapter_snapshot(data: Dictionary) -> void:
 	active = bool(data.get("active", true))
 	chapter = maxi(1, int(data.get("chapter", 1)))
+	sub_chapter = clampi(int(data.get("sub_chapter", 1)), 1, V2Constants.MAX_SUB_CHAPTER)
 	var h: String = str(data.get("hero_id", "nilo"))
 	hero_id = h if HeroDB.has_hero(h) else "nilo"
 	hp_level = clampi(int(data.get("hp_level", 0)), 0, V2Constants.MAX_UPGRADE_LEVEL)
@@ -386,6 +467,16 @@ func load_from_chapter_snapshot(data: Dictionary) -> void:
 	if weapons.is_empty():
 		weapons = [{"id": "pistola_chispa", "tier": 1}]
 	active_weapon_idx = clampi(int(data.get("active_weapon_idx", 0)), 0, weapons.size() - 1)
+
+	active_relics = []
+	var raw_relics: Variant = data.get("active_relics", [])
+	if typeof(raw_relics) == TYPE_ARRAY:
+		for rid: Variant in raw_relics as Array:
+			var rstr: String = str(rid)
+			if RelicDB.has_relic(rstr) and not active_relics.has(rstr):
+				active_relics.append(rstr)
+
+	statue_blessing = str(data.get("statue_blessing", ""))
 	companion_recruited = bool(data.get("companion_recruited", false))
 	rooms_cleared = maxi(0, int(data.get("rooms_cleared", 0)))
 	enemies_killed = maxi(0, int(data.get("enemies_killed", 0)))
@@ -395,4 +486,5 @@ func load_from_chapter_snapshot(data: Dictionary) -> void:
 	currency_changed.emit(gold, shards_earned)
 	ult_changed.emit(ult_charge, V2Constants.ULT_MAX_CHARGE, is_ult_ready())
 	weapons_changed.emit(weapons.duplicate(true), active_weapon_idx)
+	statue_blessing_changed.emit(statue_blessing)
 	companion_status_changed.emit(companion_recruited)

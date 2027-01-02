@@ -1,6 +1,6 @@
 class_name WeaponDB
 extends RefCounted
-## Data definitions and scaling helpers for all 7 weapons in Umbra v2.
+## Data definitions and scaling helpers for all 9 weapons in Umbra v3.
 
 const WEAPON_ORDER: Array[String] = [
 	"pistola_chispa",
@@ -9,6 +9,8 @@ const WEAPON_ORDER: Array[String] = [
 	"baculo_brasas",
 	"ballesta_doble",
 	"canon_eco",
+	"lanza_rayo",
+	"grimorio_eco",
 	"revolver_vacio",
 ]
 
@@ -27,6 +29,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 0,
 		"explosive_radius": 0.0,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 3.0,
 		"proj_scale": 1.0,
 		"proj_lifetime": 1.4,
@@ -53,6 +56,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 0,
 		"explosive_radius": 0.0,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 4.2,
 		"proj_scale": 0.85,
 		"proj_lifetime": 0.65,
@@ -62,7 +66,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"sfx_name": "sfx_escopeta",
 		"color": Color(0.95, 0.54, 0.26, 1.0),
 		"muzzle_color": Color(1.0, 0.62, 0.24, 1.0),
-		"chest_weight": 26.0,
+		"chest_weight": 22.0,
 		"description": "Trabuco martillado de doble cañón que dispara seis postas abrasadoras.",
 	},
 	"rifle_runico": {
@@ -79,6 +83,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 0,
 		"explosive_radius": 0.0,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 4.6,
 		"proj_scale": 1.05,
 		"proj_lifetime": 1.6,
@@ -88,7 +93,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"sfx_name": "sfx_rifle",
 		"color": Color(0.28, 0.90, 0.96, 1.0),
 		"muzzle_color": Color(0.45, 0.96, 1.0, 1.0),
-		"chest_weight": 24.0,
+		"chest_weight": 20.0,
 		"description": "Cañón de hierro oscuro grabado con runas cian de altísima precisión.",
 	},
 	"baculo_brasas": {
@@ -105,6 +110,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 0,
 		"explosive_radius": 3.0,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 6.0,
 		"proj_scale": 1.45,
 		"proj_lifetime": 1.85,
@@ -114,7 +120,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"sfx_name": "sfx_baculo",
 		"color": Color(1.0, 0.36, 0.14, 1.0),
 		"muzzle_color": Color(1.0, 0.56, 0.18, 1.0),
-		"chest_weight": 15.0,
+		"chest_weight": 12.0,
 		"description": "Vara de obsidiana que lanza orbes volcánicos explosivos en área.",
 	},
 	"ballesta_doble": {
@@ -131,6 +137,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 0,
 		"explosive_radius": 0.0,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 3.5,
 		"proj_scale": 1.0,
 		"proj_lifetime": 1.4,
@@ -140,7 +147,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"sfx_name": "sfx_ballesta",
 		"color": Color(0.84, 0.90, 0.98, 1.0),
 		"muzzle_color": Color(0.92, 0.96, 1.0, 1.0),
-		"chest_weight": 25.0,
+		"chest_weight": 21.0,
 		"description": "Doble arco de plata y caoba. Sus virotes atraviesan múltiples enemigos.",
 	},
 	"canon_eco": {
@@ -157,6 +164,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 3,
 		"explosive_radius": 1.65,
 		"homing": 0.0,
+		"chain_count": 0,
 		"knockback": 6.4,
 		"proj_scale": 1.35,
 		"proj_lifetime": 2.5,
@@ -166,16 +174,70 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"sfx_name": "sfx_canon",
 		"color": Color(0.96, 0.80, 0.34, 1.0),
 		"muzzle_color": Color(1.0, 0.88, 0.56, 1.0),
-		"chest_weight": 15.0,
+		"chest_weight": 12.0,
 		"description": "Artillería de latón resonante cuyos proyectiles rebotan en los muros.",
+	},
+	"lanza_rayo": {
+		"id": "lanza_rayo",
+		"name": "Lanza de Rayo",
+		"rarity": "epic",
+		"rarity_es": "Épico",
+		"damage": 24.0,
+		"fire_rate": 2.25,
+		"projectile_speed": 34.0,
+		"pellet_count": 1,
+		"spread_deg": 1.2,
+		"pierce": 0,
+		"bounces": 0,
+		"explosive_radius": 0.0,
+		"homing": 0.0,
+		"chain_count": 3,
+		"knockback": 3.2,
+		"proj_scale": 1.08,
+		"proj_lifetime": 1.45,
+		"tier_scaling": {"damage_pct": 0.25, "fire_rate_pct": 0.12},
+		"glb_path": "res://assets/models/weapons/wpn_lanza_rayo.glb",
+		"icon_path": "res://assets/ui/wpn_lanza_rayo.png",
+		"sfx_name": "sfx_lanza_rayo",
+		"color": Color(0.38, 0.96, 1.0, 1.0),
+		"muzzle_color": Color(0.72, 1.0, 1.0, 1.0),
+		"chest_weight": 13.0,
+		"description": "Bobina Tesla de cobre y cristal turquesa cuyos rayos saltan entre 3 enemigos.",
+	},
+	"grimorio_eco": {
+		"id": "grimorio_eco",
+		"name": "Grimorio del Eco",
+		"rarity": "epic",
+		"rarity_es": "Épico",
+		"damage": 19.0,
+		"fire_rate": 2.05,
+		"projectile_speed": 19.5,
+		"pellet_count": 2,
+		"spread_deg": 20.0,
+		"pierce": 0,
+		"bounces": 1,
+		"explosive_radius": 0.0,
+		"homing": 5.4,
+		"chain_count": 0,
+		"knockback": 2.6,
+		"proj_scale": 1.05,
+		"proj_lifetime": 2.15,
+		"tier_scaling": {"damage_pct": 0.25, "fire_rate_pct": 0.12},
+		"glb_path": "res://assets/models/weapons/wpn_grimorio_eco.glb",
+		"icon_path": "res://assets/ui/wpn_grimorio_eco.png",
+		"sfx_name": "sfx_grimorio_eco",
+		"color": Color(0.76, 0.56, 1.0, 1.0),
+		"muzzle_color": Color(0.90, 0.78, 1.0, 1.0),
+		"chest_weight": 13.0,
+		"description": "Códice encuadernado en hierro que conjura orbes arcanos teledirigidos.",
 	},
 	"revolver_vacio": {
 		"id": "revolver_vacio",
 		"name": "Revólver del Vacío",
 		"rarity": "legendary",
 		"rarity_es": "Legendario",
-		"damage": 42.0,
-		"fire_rate": 2.9,
+		"damage": 44.0,
+		"fire_rate": 2.95,
 		"projectile_speed": 29.0,
 		"pellet_count": 1,
 		"spread_deg": 0.5,
@@ -183,6 +245,7 @@ const WEAPONS: Dictionary[String, Dictionary] = {
 		"bounces": 2,
 		"explosive_radius": 1.4,
 		"homing": 4.2,
+		"chain_count": 1,
 		"knockback": 5.5,
 		"proj_scale": 1.3,
 		"proj_lifetime": 2.3,
@@ -271,7 +334,7 @@ static func roll_random_chest_weapon(rng: RandomNumberGenerator, rare_bias: bool
 		var weight: float = float(w.get("chest_weight", 0.0))
 		var rarity: String = str(w.get("rarity", "rare"))
 		if rare_bias and rarity == "epic":
-			weight *= 2.2
+			weight *= 2.4
 		candidates.append(id)
 		weights.append(weight)
 		total_weight += weight
@@ -287,3 +350,21 @@ static func roll_random_chest_weapon(rng: RandomNumberGenerator, rare_bias: bool
 		if roll <= acc:
 			return candidates[i]
 	return candidates[candidates.size() - 1]
+
+
+static func roll_epic_or_legendary(rng: RandomNumberGenerator, exclude_ids: Array = []) -> String:
+	var generator: RandomNumberGenerator = rng
+	if generator == null:
+		generator = RandomNumberGenerator.new()
+		generator.randomize()
+	var pool: Array[String] = []
+	for id: String in WEAPON_ORDER:
+		if exclude_ids.has(id):
+			continue
+		var w: Dictionary = WEAPONS[id]
+		var rarity: String = str(w.get("rarity", ""))
+		if rarity == "epic" or rarity == "legendary":
+			pool.append(id)
+	if pool.is_empty():
+		return "baculo_brasas"
+	return pool[generator.randi_range(0, pool.size() - 1)]

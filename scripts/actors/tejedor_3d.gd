@@ -67,8 +67,8 @@ func _blink_away(to_p: Vector3) -> void:
 
 
 func _cast_mist_orbs(dir: Vector3) -> void:
-	var angles: Array[float] = [-14.0, 14.0]
+	var angles: Array[float] = [-22.0, 0.0, 22.0] if is_elite else [-14.0, 14.0]
 	for deg: float in angles:
 		var shot_dir: Vector3 = dir.rotated(Vector3.UP, deg_to_rad(deg)).normalized()
-		_fire_enemy_projectile(shot_dir, 9.2, 1, Color(0.72, 0.56, 1.0), 2.2, 1.18, 3.6)
+		_fire_enemy_projectile(shot_dir, 9.8 if is_elite else 9.2, 1, Color(0.72, 0.56, 1.0), 2.4 if is_elite else 2.2, 1.18, 3.6)
 	HitFlashFX.spawn_shockwave_ring(self, global_position, 0.2, 1.35, accent_color, 0.3, 1.1)

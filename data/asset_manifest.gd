@@ -1,10 +1,16 @@
 class_name AssetManifest
 extends RefCounted
-## Central manifest of all 3D models, codex pages, UI icons, and audio files, plus safe loaders.
+## Central manifest of all v3 3D models, modular dungeon kits, codex pages, UI icons, and audio files.
 
 const WORLD_GLBS: Array[String] = [
 	"res://assets/models/worlds/lobby_refugio.glb",
-	"res://assets/models/worlds/cap1_mazmorra.glb",
+	"res://assets/models/worlds/mod_room_start.glb",
+	"res://assets/models/worlds/mod_room_combat_a.glb",
+	"res://assets/models/worlds/mod_room_combat_b.glb",
+	"res://assets/models/worlds/mod_room_special.glb",
+	"res://assets/models/worlds/mod_room_corridor.glb",
+	"res://assets/models/worlds/mod_room_boss.glb",
+	"res://assets/models/worlds/mod_door_plug.glb",
 ]
 
 const CHAR_GLBS: Array[String] = [
@@ -13,10 +19,13 @@ const CHAR_GLBS: Array[String] = [
 	"res://assets/models/chars/hero_bram.glb",
 	"res://assets/models/chars/npc_marek.glb",
 	"res://assets/models/chars/npc_vela.glb",
+	"res://assets/models/chars/npc_oraculo.glb",
+	"res://assets/models/chars/npc_taro.glb",
 	"res://assets/models/chars/mob_acechador.glb",
 	"res://assets/models/chars/mob_escupidor.glb",
 	"res://assets/models/chars/mob_golem.glb",
 	"res://assets/models/chars/mob_tejedor.glb",
+	"res://assets/models/chars/mob_escarabajo.glb",
 	"res://assets/models/chars/boss_hombre_vacio.glb",
 ]
 
@@ -27,6 +36,8 @@ const WEAPON_GLBS: Array[String] = [
 	"res://assets/models/weapons/wpn_baculo_brasas.glb",
 	"res://assets/models/weapons/wpn_ballesta_doble.glb",
 	"res://assets/models/weapons/wpn_canon_eco.glb",
+	"res://assets/models/weapons/wpn_lanza_rayo.glb",
+	"res://assets/models/weapons/wpn_grimorio_eco.glb",
 	"res://assets/models/weapons/wpn_revolver_vacio.glb",
 ]
 
@@ -35,13 +46,22 @@ const PROP_GLBS: Array[String] = [
 	"res://assets/models/props/prop_moneda.glb",
 	"res://assets/models/props/prop_portal.glb",
 	"res://assets/models/props/prop_maniqui.glb",
+	"res://assets/models/props/prop_portcullis.glb",
+	"res://assets/models/props/prop_barril_brasa.glb",
+	"res://assets/models/props/prop_caja_madera.glb",
+	"res://assets/models/props/prop_resonador_cristal.glb",
+	"res://assets/models/props/prop_estatua_eco.glb",
+	"res://assets/models/props/prop_mesa_mercader.glb",
+	"res://assets/models/props/prop_plataforma_ruina.glb",
+	"res://assets/models/props/prop_detalles_suelo.glb",
 ]
 
 const CODEX_PNGS: Array[String] = [
-	"res://assets/codex/page_1_caida.png",
-	"res://assets/codex/page_2_hombre_vacio.png",
-	"res://assets/codex/page_3_errantes.png",
-	"res://assets/codex/page_4_pacto.png",
+	"res://assets/codex/page_1_fractura.png",
+	"res://assets/codex/page_2_reinos.png",
+	"res://assets/codex/page_3_hombre_vacio.png",
+	"res://assets/codex/page_4_errantes.png",
+	"res://assets/codex/page_5_pacto.png",
 ]
 
 const UI_PNGS: Array[String] = [
@@ -57,7 +77,17 @@ const UI_PNGS: Array[String] = [
 	"res://assets/ui/wpn_baculo_brasas.png",
 	"res://assets/ui/wpn_ballesta_doble.png",
 	"res://assets/ui/wpn_canon_eco.png",
+	"res://assets/ui/wpn_lanza_rayo.png",
+	"res://assets/ui/wpn_grimorio_eco.png",
 	"res://assets/ui/wpn_revolver_vacio.png",
+	"res://assets/ui/relic_eco_dividido.png",
+	"res://assets/ui/relic_brasa.png",
+	"res://assets/ui/relic_rebote.png",
+	"res://assets/ui/relic_paso_fantasma.png",
+	"res://assets/ui/relic_sifon.png",
+	"res://assets/ui/relic_sobrecarga.png",
+	"res://assets/ui/relic_salto_sismico.png",
+	"res://assets/ui/relic_oro.png",
 	"res://assets/ui/icon_hp.png",
 	"res://assets/ui/icon_shield.png",
 	"res://assets/ui/icon_coin.png",
@@ -78,8 +108,13 @@ const SFX_WAVS: Array[String] = [
 	"res://assets/audio/sfx/sfx_baculo.wav",
 	"res://assets/audio/sfx/sfx_ballesta.wav",
 	"res://assets/audio/sfx/sfx_canon.wav",
+	"res://assets/audio/sfx/sfx_lanza_rayo.wav",
+	"res://assets/audio/sfx/sfx_grimorio_eco.wav",
 	"res://assets/audio/sfx/sfx_revolver_vacio.wav",
 	"res://assets/audio/sfx/sfx_dodge.wav",
+	"res://assets/audio/sfx/sfx_jump.wav",
+	"res://assets/audio/sfx/sfx_land.wav",
+	"res://assets/audio/sfx/sfx_seismic_land.wav",
 	"res://assets/audio/sfx/sfx_shield_hit.wav",
 	"res://assets/audio/sfx/sfx_shield_break.wav",
 	"res://assets/audio/sfx/sfx_shield_regen.wav",
@@ -88,6 +123,11 @@ const SFX_WAVS: Array[String] = [
 	"res://assets/audio/sfx/sfx_coin.wav",
 	"res://assets/audio/sfx/sfx_chest_open.wav",
 	"res://assets/audio/sfx/sfx_upgrade.wav",
+	"res://assets/audio/sfx/sfx_relic_pick.wav",
+	"res://assets/audio/sfx/sfx_statue_blessing.wav",
+	"res://assets/audio/sfx/sfx_barrel_explode.wav",
+	"res://assets/audio/sfx/sfx_crate_break.wav",
+	"res://assets/audio/sfx/sfx_crystal_chain.wav",
 	"res://assets/audio/sfx/sfx_ult_nilo.wav",
 	"res://assets/audio/sfx/sfx_ult_sera.wav",
 	"res://assets/audio/sfx/sfx_ult_bram.wav",
@@ -265,6 +305,44 @@ static func _build_fallback_mesh(kind: String, color: Color) -> Node3D:
 			lid.material_override = mat
 			lid.position = Vector3(0.0, 0.56, -0.35)
 			root.add_child(lid)
+		"barrel":
+			var br := MeshInstance3D.new()
+			var bcm := CylinderMesh.new()
+			bcm.top_radius = 0.42
+			bcm.bottom_radius = 0.42
+			bcm.height = 1.05
+			br.mesh = bcm
+			br.material_override = mat
+			br.position = Vector3(0.0, 0.52, 0.0)
+			root.add_child(br)
+		"crate":
+			var cr := MeshInstance3D.new()
+			var cx := BoxMesh.new()
+			cx.size = Vector3(0.95, 0.95, 0.95)
+			cr.mesh = cx
+			cr.material_override = mat
+			cr.position = Vector3(0.0, 0.48, 0.0)
+			root.add_child(cr)
+		"crystal":
+			var cp := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.10
+			pm.bottom_radius = 0.36
+			pm.height = 1.5
+			cp.mesh = pm
+			cp.material_override = mat
+			cp.position = Vector3(0.0, 0.75, 0.0)
+			root.add_child(cp)
+		"statue":
+			var st := MeshInstance3D.new()
+			var sm := CylinderMesh.new()
+			sm.top_radius = 0.35
+			sm.bottom_radius = 0.68
+			sm.height = 2.1
+			st.mesh = sm
+			st.material_override = mat
+			st.position = Vector3(0.0, 1.05, 0.0)
+			root.add_child(st)
 		"coin":
 			var coin := MeshInstance3D.new()
 			var cym := CylinderMesh.new()

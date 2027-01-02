@@ -1,6 +1,6 @@
 class_name V2Constants
 extends RefCounted
-## Shared physics layers, node groups, combat tuning constants, and safe autoload bridges.
+## Shared physics layers, node groups, combat tuning constants, and safe autoload bridges (v3).
 
 # Physics layer bitmasks (match project.godot [layer_names] 3d_physics/layer_1..7)
 const LAYER_WORLD: int = 1        # Bit 1
@@ -26,28 +26,36 @@ const BASE_MAX_HP: int = 3
 const BASE_MAX_SHIELD: int = 3
 const SHIELD_REGEN_DELAY: float = 4.0
 const SHIELD_REGEN_INTERVAL: float = 1.2
-const PLAYER_MOVE_SPEED: float = 7.2
-const PLAYER_ACCEL: float = 46.0
-const PLAYER_FRICTION: float = 42.0
+const PLAYER_MOVE_SPEED: float = 7.4
+const PLAYER_ACCEL: float = 48.0
+const PLAYER_FRICTION: float = 44.0
 const PLAYER_HURT_IFRAMES: float = 0.65
+const PLAYER_GROUND_MIN_Y: float = 0.0
 
-# Dodge-roll tuning
+# Real parabolic 3D Jump tuning (Espacio)
+const JUMP_VELOCITY: float = 8.4
+const GRAVITY: float = 24.0
+const COYOTE_TIME: float = 0.10
+const JUMP_BUFFER_TIME: float = 0.10
+
+# Tactical horizontal Dash / Dodge tuning (Shift)
 const DODGE_SPEED: float = 18.0
-const DODGE_DURATION: float = 0.28
-const DODGE_IFRAMES: float = 0.32
-const DODGE_COOLDOWN: float = 0.85
+const DODGE_DURATION: float = 0.24
+const DODGE_IFRAMES: float = 0.28
+const DODGE_COOLDOWN: float = 0.80
 
 # Ultimate meter tuning
 const ULT_MAX_CHARGE: float = 100.0
-const ULT_CHARGE_PER_HIT: float = 4.5
-const ULT_CHARGE_PER_BOSS_HIT: float = 3.2
-const ULT_CHARGE_PER_KILL: float = 10.5
-const ULT_CHARGE_DUMMY_HIT: float = 6.0
+const ULT_CHARGE_PER_HIT: float = 4.8
+const ULT_CHARGE_PER_BOSS_HIT: float = 3.4
+const ULT_CHARGE_PER_KILL: float = 11.0
+const ULT_CHARGE_DUMMY_HIT: float = 6.5
 
-# Weapons & progression
+# Weapons, sub-chapters & progression
 const MAX_WEAPON_SLOTS: int = 2
 const MAX_WEAPON_TIER: int = 3
 const MAX_UPGRADE_LEVEL: int = 3
+const MAX_SUB_CHAPTER: int = 5
 const WEAPON_TIER_DMG_BONUS: float = 0.25
 const WEAPON_TIER_RATE_BONUS: float = 0.12
 const META_DMG_PER_LEVEL: float = 0.12
@@ -55,14 +63,15 @@ const META_GOLD_PER_LEVEL: float = 0.20
 const META_ULT_PER_LEVEL: float = 0.15
 
 # Economy & interactions
-const INTERACT_RADIUS: float = 2.65
-const BOSS_SHARD_REWARD: int = 25
+const INTERACT_RADIUS: float = 2.85
+const BOSS_SHARD_REWARD: int = 30
 const MAREK_HEAL_COST: int = 12
 const MAREK_SHIELD_COST: int = 8
 const MAREK_UPGRADE_T1_COST: int = 20
 const MAREK_UPGRADE_T2_COST: int = 35
-const PICKUP_MAGNET_RADIUS: float = 4.8
-const PICKUP_COLLECT_RADIUS: float = 0.95
+const STATUE_BLESSING_COST: int = 18
+const PICKUP_MAGNET_RADIUS: float = 5.0
+const PICKUP_COLLECT_RADIUS: float = 1.0
 
 # Palette accents (avoid pure black #000000)
 const COLOR_OBSIDIAN: Color = Color(0.055, 0.06, 0.095, 1.0)
@@ -72,6 +81,7 @@ const COLOR_RUNE_TEAL: Color = Color(0.28, 0.88, 0.84, 1.0)
 const COLOR_EMBER_ORANGE: Color = Color(1.0, 0.45, 0.16, 1.0)
 const COLOR_BLOOD_CRIMSON: Color = Color(0.92, 0.22, 0.28, 1.0)
 const COLOR_SHIELD_AZURE: Color = Color(0.35, 0.72, 1.0, 1.0)
+const COLOR_LIGHTNING_CYAN: Color = Color(0.42, 0.96, 1.0, 1.0)
 
 
 static func play_sfx(node: Node, sfx_name: String) -> void:

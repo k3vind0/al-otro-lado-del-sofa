@@ -72,14 +72,15 @@ func _execute_slam() -> void:
 	HitFlashFX.spawn_shockwave_ring(self, global_position, 0.5, SLAM_RADIUS, V2Constants.COLOR_RUNE_TEAL, 0.42, 0.14)
 	HitFlashFX.spawn_burst_particles(self, global_position + Vector3(0.0, 0.3, 0.0), Color(0.45, 0.65, 0.62), 14, 5.2)
 
-	if _dist_to_player() <= SLAM_RADIUS and target_player != null and target_player.has_method("take_damage"):
+	if _dist_to_player() <= SLAM_RADIUS and target_player != null and target_player.global_position.y < 0.72 and target_player.has_method("take_damage"):
 		target_player.call("take_damage", 1, global_position)
 
-	# 6 radial stone shard bolts
-	for i: int in 6:
-		var ang: float = (TAU / 6.0) * float(i)
+	# 6 radial stone shard bolts (8 when Elite!)
+	var shard_count: int = 8 if is_elite else 6
+	for i: int in shard_count:
+		var ang: float = (TAU / float(shard_count)) * float(i)
 		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		_fire_enemy_projectile(dir, 10.5, 1, V2Constants.COLOR_RUNE_TEAL, 0.0, 1.12, 2.4)
+		_fire_enemy_projectile(dir, 11.2 if is_elite else 10.5, 1, V2Constants.COLOR_RUNE_TEAL, 0.0, 1.12, 2.4)
 
 
 func _clear_telegraph() -> void:

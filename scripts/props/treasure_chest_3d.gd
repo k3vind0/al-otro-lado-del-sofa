@@ -66,25 +66,41 @@ func _find_lid(node: Node) -> Node3D:
 	return null
 
 
+func get_effective_cost() -> int:
+	if cost_gold <= 0:
+		return 0
+	var rs: Node = V2Constants.find_run_state(self)
+	if rs != null and rs.has_method("get_chest_cost_multiplier"):
+		var mult: float = float(rs.call("get_chest_cost_multiplier"))
+		return maxi(1, int(round(float(cost_gold) * mult)))
+	return cost_gold
+
+
 func get_prompt_text() -> String:
 	if opened:
 		return ""
-	if cost_gold <= 0:
+	var eff: int = get_effective_cost()
+	if eff <= 0:
 		return StringsEs.PROMPT_CHEST_FREE
 	var rs: Node = V2Constants.find_run_state(self)
 	var cur_gold: int = int(rs.get("gold")) if rs != null else 0
-	if cur_gold >= cost_gold:
-		return StringsEs.PROMPT_CHEST_GOLD_FMT % cost_gold
-	return StringsEs.PROMPT_CHEST_LOCKED_FMT % cost_gold
+	if cur_gold >= eff:
+		return StringsEs.PROMPT_CHEST_GOLD_FMT % eff
+	return StringsEs.PROMPT_CHEST_LOCKED_FMT % eff
 
 
-func interact(_player: Node) -> bool:
+func interact(player: Node) -> bool:
 	if opened:
 		return false
-	var rs: Node = V2Constants.find_run_state(self)
-	if cost_gold > 0:
-		if rs == null or not rs.has_method("spend_gold") or not bool(rs.call("spend_gold", cost_gold)):
-			HitFlashFX.spawn_floating_text(self, global_position + Vector3(0.0, 1.85, 0.0), "Falta oro (%d)" % cost_gold, V2Constants.COLOR_BLOOD_CRIMSON, 1.2)
+	var rs: Node = null
+	if player != null and player.has_method("get_run_state"):
+		rs = player.call("get_run_state") as Node
+	if rs == null:
+		rs = V2Constants.find_run_state(self)
+	var eff: int = get_effective_cost()
+	if eff > 0:
+		if rs == null or not rs.has_method("spend_gold") or not bool(rs.call("spend_gold", eff)):
+			HitFlashFX.spawn_floating_text(self, global_position + Vector3(0.0, 1.85, 0.0), "Falta oro (%d)" % eff, V2Constants.COLOR_BLOOD_CRIMSON, 1.2)
 			return false
 
 	opened = true

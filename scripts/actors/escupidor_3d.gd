@@ -52,10 +52,10 @@ func _ai_step(delta: float) -> void:
 
 
 func _fire_ember_spread(dir: Vector3) -> void:
-	var spread_angles: Array[float] = [-17.0, 0.0, 17.0]
+	var spread_angles: Array[float] = [-28.0, -14.0, 0.0, 14.0, 28.0] if is_elite else [-17.0, 0.0, 17.0]
 	for deg: float in spread_angles:
 		var shot_dir: Vector3 = dir.rotated(Vector3.UP, deg_to_rad(deg)).normalized()
-		_fire_enemy_projectile(shot_dir, 12.2, 1, V2Constants.COLOR_EMBER_ORANGE, 0.0, 1.05, 2.6)
+		_fire_enemy_projectile(shot_dir, 13.0 if is_elite else 12.2, 1, V2Constants.COLOR_EMBER_ORANGE, 0.0, 1.05, 2.6)
 	HitFlashFX.spawn_muzzle_flash(self, global_position + dir * 0.65 + Vector3(0.0, 0.9, 0.0), V2Constants.COLOR_EMBER_ORANGE, 2.2)
 	if rig != null:
 		rig.trigger_recoil(0.85)

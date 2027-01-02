@@ -308,7 +308,7 @@ func _spawn_shadow_pillar(world_pos: Vector3, delay: float) -> void:
 	HitFlashFX.spawn_shockwave_ring(self, world_pos, 0.4, 2.6, V2Constants.COLOR_VOID_VIOLET, 0.35, 0.14)
 	if target_player != null and is_instance_valid(target_player):
 		var d: float = Vector2(target_player.global_position.x - world_pos.x, target_player.global_position.z - world_pos.z).length()
-		if d <= 2.1 and target_player.has_method("take_damage"):
+		if d <= 2.1 and target_player.global_position.y < 0.78 and target_player.has_method("take_damage"):
 			target_player.call("take_damage", 1, world_pos)
 
 
@@ -328,7 +328,10 @@ func _die() -> void:
 		rs.set("boss_defeated", true)
 		if rs.has_method("add_shards_earned"):
 			rs.call("add_shards_earned", V2Constants.BOSS_SHARD_REWARD)
-		rs.set("enemies_killed", int(rs.get("enemies_killed")) + 1)
+		if rs.has_method("record_enemy_kill"):
+			rs.call("record_enemy_kill")
+		else:
+			rs.set("enemies_killed", int(rs.get("enemies_killed")) + 1)
 
 	# Clear remaining enemy projectiles for clean celebratory drop
 	var tree: SceneTree = get_tree()
@@ -374,3 +377,4 @@ func _clear_telegraph() -> void:
 
 func _exit_tree() -> void:
 	_clear_telegraph()
+	HitFlashFX.reset_hit_stop()

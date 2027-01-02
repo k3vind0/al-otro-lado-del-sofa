@@ -1,6 +1,6 @@
 class_name ArticulatedRig
 extends Node3D
-## Loads articulated character .glb models and drives procedural walk, bob, recoil, dodge spin, and weapon mounts.
+## Loads articulated character .glb models and drives procedural walk, bob, jump pose, safe dash lean (never dips below Y=0), recoil, and weapon mounts.
 
 var model_root: Node3D = null
 var body_node: Node3D = null
@@ -17,12 +17,13 @@ var _rest_pos: Dictionary[String, Vector3] = {}
 var _rest_rot: Dictionary[String, Vector3] = {}
 var _walk_phase: float = 0.0
 var _recoil: float = 0.0
-var _dodge_spin_t: float = 0.0
-var _dodge_spin_dur: float = 0.0
-var _dodge_spin_dir: float = -1.0
+var _dash_lean_t: float = 0.0
+var _dash_lean_dur: float = 0.0
 var _swing_t: float = 0.0
 var _swing_dur: float = 0.0
 var _dying: bool = false
+var _airborne: bool = false
+var _air_vy: float = 0.0
 
 
 func load_character(glb_path: String, fallback_kind: String = "human", accent_color: Color = Color(0.65, 0.52, 0.35)) -> void:
@@ -42,6 +43,7 @@ func load_character(glb_path: String, fallback_kind: String = "human", accent_co
 
 	model_root = AssetManifest.load_glb_scene(glb_path, fallback_kind, accent_color)
 	model_root.name = "ModelRoot"
+	model_root.position = Vector3.ZERO
 	add_child(model_root)
 
 	body_node = _find_part(model_root, "Body")
@@ -52,7 +54,6 @@ func load_character(glb_path: String, fallback_kind: String = "human", accent_co
 	leg_r_node = _find_part(model_root, "LegR")
 	weapon_mount = _find_part(model_root, "WeaponMount")
 
-	# Ensure a weapon mount always exists even if a model omitted the empty
 	if weapon_mount == null:
 		weapon_mount = Node3D.new()
 		weapon_mount.name = "WeaponMount"
@@ -120,37 +121,50 @@ func get_muzzle_global_position() -> Vector3:
 	return global_position + (-global_transform.basis.z * 0.72) + Vector3(0.0, 0.75, 0.0)
 
 
+func set_airborne(airborne: bool, vy: float = 0.0) -> void:
+	_airborne = airborne
+	_air_vy = vy
+
+
 func update_locomotion(move_speed_ratio: float, delta: float, is_hovering: bool = false) -> void:
 	if _dying or model_root == null:
 		return
 	var speed_r: float = clampf(move_speed_ratio, 0.0, 1.5)
 	_walk_phase += delta * (2.6 if speed_r < 0.05 else 11.5 * speed_r)
 
-	# Dodge roll spin overrides upright rotation temporarily
-	if _dodge_spin_t > 0.0:
-		_dodge_spin_t = maxf(0.0, _dodge_spin_t - delta)
-		var progress: float = 1.0 - (_dodge_spin_t / maxf(0.01, _dodge_spin_dur))
-		model_root.rotation.x = progress * TAU * _dodge_spin_dir
-		model_root.position.y = sin(progress * PI) * 0.30
-		return
+	# Safe athletic dash lean: subtle forward tilt + tiny upward lift (feet NEVER dip below Y = 0!)
+	if _dash_lean_t > 0.0:
+		_dash_lean_t = maxf(0.0, _dash_lean_t - delta)
+		var progress: float = 1.0 - (_dash_lean_t / maxf(0.01, _dash_lean_dur))
+		var arch: float = sin(progress * PI)
+		model_root.rotation.x = -0.34 * arch
+		model_root.position.y = maxf(0.0, arch * 0.14)
+	elif _airborne:
+		var tilt: float = clampf(_air_vy * -0.025, -0.18, 0.18)
+		model_root.rotation.x = lerpf(model_root.rotation.x, tilt, clampf(delta * 12.0, 0.0, 1.0))
+		model_root.position.y = lerpf(model_root.position.y, 0.0, clampf(delta * 16.0, 0.0, 1.0))
 	else:
 		model_root.rotation.x = lerpf(model_root.rotation.x, 0.0, clampf(delta * 16.0, 0.0, 1.0))
+		if is_hovering:
+			model_root.position.y = maxf(0.0, lerpf(model_root.position.y, sin(_walk_phase * 0.9) * 0.16 + 0.18, clampf(delta * 8.0, 0.0, 1.0)))
+		else:
+			var bob: float = absf(sin(_walk_phase)) * 0.055 * speed_r + maxf(0.0, sin(_walk_phase * 0.65)) * 0.016 * (1.0 - minf(1.0, speed_r))
+			model_root.position.y = maxf(0.0, lerpf(model_root.position.y, bob, clampf(delta * 14.0, 0.0, 1.0)))
 
-	if is_hovering:
-		model_root.position.y = lerpf(model_root.position.y, sin(_walk_phase * 0.9) * 0.18 + 0.16, clampf(delta * 8.0, 0.0, 1.0))
+	var leg_swing: float = sin(_walk_phase) * 0.56 * minf(1.0, speed_r)
+	if _airborne:
+		if leg_l_node != null and _rest_rot.has("LegL"):
+			leg_l_node.rotation.x = lerpf(leg_l_node.rotation.x, _rest_rot["LegL"].x + 0.42, clampf(delta * 12.0, 0.0, 1.0))
+		if leg_r_node != null and _rest_rot.has("LegR"):
+			leg_r_node.rotation.x = lerpf(leg_r_node.rotation.x, _rest_rot["LegR"].x - 0.28, clampf(delta * 12.0, 0.0, 1.0))
 	else:
-		var bob: float = absf(sin(_walk_phase)) * 0.065 * speed_r + sin(_walk_phase * 0.65) * 0.018 * (1.0 - minf(1.0, speed_r))
-		model_root.position.y = lerpf(model_root.position.y, bob, clampf(delta * 14.0, 0.0, 1.0))
-
-	var leg_swing: float = sin(_walk_phase) * 0.58 * minf(1.0, speed_r)
-	if leg_l_node != null and _rest_rot.has("LegL"):
-		leg_l_node.rotation.x = _rest_rot["LegL"].x + leg_swing
-	if leg_r_node != null and _rest_rot.has("LegR"):
-		leg_r_node.rotation.x = _rest_rot["LegR"].x - leg_swing
+		if leg_l_node != null and _rest_rot.has("LegL"):
+			leg_l_node.rotation.x = _rest_rot["LegL"].x + leg_swing
+		if leg_r_node != null and _rest_rot.has("LegR"):
+			leg_r_node.rotation.x = _rest_rot["LegR"].x - leg_swing
 	if arm_l_node != null and _rest_rot.has("ArmL"):
-		arm_l_node.rotation.x = _rest_rot["ArmL"].x - leg_swing * 0.65
+		arm_l_node.rotation.x = _rest_rot["ArmL"].x - (0.30 if _airborne else leg_swing * 0.65)
 
-	# Attack swing + weapon recoil decay
 	_recoil = maxf(0.0, _recoil - delta * 6.5)
 	var swing_rot: float = 0.0
 	if _swing_t > 0.0:
@@ -176,10 +190,14 @@ func trigger_recoil(amount: float = 1.0) -> void:
 	_recoil = clampf(_recoil + amount * 0.75, 0.0, 1.35)
 
 
-func trigger_dodge_spin(duration: float, dir_local_z: float = -1.0) -> void:
-	_dodge_spin_dur = maxf(0.08, duration)
-	_dodge_spin_t = _dodge_spin_dur
-	_dodge_spin_dir = -1.0 if dir_local_z <= 0.0 else 1.0
+func trigger_dash_lean(duration: float) -> void:
+	_dash_lean_dur = maxf(0.08, duration)
+	_dash_lean_t = _dash_lean_dur
+
+
+func trigger_dodge_spin(duration: float, _dir_local_z: float = -1.0) -> void:
+	# Backwards-compatible alias routed to safe dash lean so character meshes never clip below floor
+	trigger_dash_lean(duration)
 
 
 func trigger_attack_swing(duration: float = 0.25) -> void:
@@ -199,4 +217,4 @@ func play_death_collapse(duration: float = 0.45) -> void:
 	var tween: Tween = create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(model_root, "rotation:x", deg_to_rad(-82.0), duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(model_root, "scale", Vector3(0.95, 0.55, 0.95), duration)
+	tween.tween_property(model_root, "position:y", 0.28, duration)

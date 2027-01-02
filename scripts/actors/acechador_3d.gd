@@ -7,6 +7,7 @@ enum State { STALK, TELEGRAPH, LUNGE, RECOVER }
 var _state: State = State.STALK
 var _state_timer: float = 0.0
 var _lunge_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
+var _lunge_chain_left: int = 0
 var _telegraph_disc: MeshInstance3D = null
 
 
@@ -36,6 +37,7 @@ func _ai_step(delta: float) -> void:
 			velocity = to_p * _get_effective_speed()
 			_face_direction(to_p, delta, 10.0)
 			if dist <= attack_range and _state_timer <= 0.0:
+				_lunge_chain_left = 1 if is_elite else 0
 				_enter_telegraph(to_p)
 		State.TELEGRAPH:
 			velocity = Vector3.ZERO
@@ -49,8 +51,12 @@ func _ai_step(delta: float) -> void:
 		State.LUNGE:
 			velocity = _lunge_dir * (_get_effective_speed() * 3.15)
 			if _state_timer <= 0.0:
-				_state = State.RECOVER
-				_state_timer = 0.65
+				if _lunge_chain_left > 0:
+					_lunge_chain_left -= 1
+					_enter_telegraph(to_p)
+				else:
+					_state = State.RECOVER
+					_state_timer = 0.58 if is_elite else 0.65
 		State.RECOVER:
 			velocity = Vector3.ZERO
 			if _state_timer <= 0.0:

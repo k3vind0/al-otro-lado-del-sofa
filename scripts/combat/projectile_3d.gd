@@ -1,8 +1,12 @@
 class_name Projectile3D
 extends Area3D
-## Player & enemy 3D projectile supporting pierce, wall bounce, gentle homing, explosive AoE, and trail sparks.
+## Player & enemy 3D projectile supporting pierce, wall bounce, homing, chain lightning, burn DoT,
+## explosive AoE, luminous layered enemy orbs, and per-projectile time slow (zero Engine.time_scale!).
 
 signal impacted(world_pos: Vector3, hit_body: Node)
+
+static var _orb_shell_shader: Shader = null
+static var _orb_halo_shader: Shader = null
 
 var is_player_projectile: bool = true
 var direction: Vector3 = Vector3(0.0, 0.0, -1.0)
@@ -13,6 +17,8 @@ var pierce: int = 0
 var bounces: int = 0
 var explosive_radius: float = 0.0
 var homing: float = 0.0
+var chain_count: int = 0
+var burn_dps: float = 0.0
 var knockback: float = 3.2
 var proj_color: Color = Color(1.0, 0.78, 0.34, 1.0)
 var proj_scale: float = 1.0
@@ -29,53 +35,8 @@ var _hit_ids: Array[int] = []
 var _alive: bool = true
 var _trail_timer: float = 0.0
 var _mesh: MeshInstance3D = null
-
-
-func configure(params: Dictionary) -> void:
-	is_player_projectile = bool(params.get("is_player", true))
-	var dir_val: Vector3 = params.get("direction", Vector3(0.0, 0.0, -1.0)) as Vector3
-	dir_val.y = 0.0
-	direction = dir_val.normalized() if dir_val.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
-	speed = float(params.get("speed", 24.0))
-	damage = float(params.get("damage", 16.0))
-	lifetime = float(params.get("lifetime", 1.5))
-	pierce = int(params.get("pierce", 0))
-	bounces = int(params.get("bounces", 0))
-	explosive_radius = float(params.get("explosive_radius", 0.0))
-	homing = float(params.get("homing", 0.0))
-	knockback = float(params.get("knockback", 3.2))
-	proj_color = params.get("color", Color(1.0, 0.78, 0.34, 1.0)) as Color
-	proj_scale = float(params.get("proj_scale", 1.0))
-	source_weapon_id = str(params.get("weapon_id", ""))
-	is_void_crescent = bool(params.get("is_void_crescent", source_weapon_id == "revolver_vacio"))
-	slow_on_hit = float(params.get("slow_on_hit", 0.0))
-	is_crit = bool(params.get("is_crit", false))
-	source_node = params.get("source", null) as Node
-
-
-func _ready() -> void:
-	_pierce_left = pierce
-	_bounces_left = bounces
-	monitoring = true
-	monitorable = true
-
-	if is_player_projectile:
-		collision_layer = V2Constants.LAYER_PLAYER_PROJ
-		collision_mask = V2Constants.LAYER_WORLD | V2Constants.LAYER_ENEMY
-		add_to_group(V2Constants.GROUP_PLAYER_PROJ)
-	else:
-		collision_layer = V2Constants.LAYER_ENEMY_PROJ
-		collision_mask = V2Constants.LAYER_WORLD | V2Constants.LAYER_PLAYER
-		add_to_group(V2Constants.GROUP_ENEMY_PROJ)
-
-	_build_collision_and_visuals()
-	body_entered.connect(_on_body_entered)
-	area_entered.connect(_on_area_entered)
-	_orient_to_direction()
-
-
-static var _orb_shell_shader: Shader = null
-static var _orb_halo_shader: Shader = null
+var _time_slow_mult: float = 1.0
+var _time_slow_timer: float = 0.0
 
 
 static func _get_orb_shell_shader() -> Shader:
@@ -135,6 +96,58 @@ void fragment() {
 	return _orb_halo_shader
 
 
+func configure(params: Dictionary) -> void:
+	is_player_projectile = bool(params.get("is_player", true))
+	var dir_val: Vector3 = params.get("direction", Vector3(0.0, 0.0, -1.0)) as Vector3
+	dir_val.y = 0.0
+	direction = dir_val.normalized() if dir_val.length_squared() > 0.0001 else Vector3(0.0, 0.0, -1.0)
+	speed = float(params.get("speed", 24.0))
+	damage = float(params.get("damage", 16.0))
+	lifetime = float(params.get("lifetime", 1.5))
+	pierce = int(params.get("pierce", 0))
+	bounces = int(params.get("bounces", 0))
+	explosive_radius = float(params.get("explosive_radius", 0.0))
+	homing = float(params.get("homing", 0.0))
+	chain_count = int(params.get("chain_count", 0))
+	burn_dps = float(params.get("burn_dps", 0.0))
+	knockback = float(params.get("knockback", 3.2))
+	proj_color = params.get("color", Color(1.0, 0.78, 0.34, 1.0)) as Color
+	proj_scale = float(params.get("proj_scale", 1.0))
+	source_weapon_id = str(params.get("weapon_id", ""))
+	is_void_crescent = bool(params.get("is_void_crescent", source_weapon_id == "revolver_vacio"))
+	slow_on_hit = float(params.get("slow_on_hit", 0.0))
+	is_crit = bool(params.get("is_crit", false))
+	source_node = params.get("source", null) as Node
+
+
+func set_time_slow(speed_mult: float, duration: float) -> void:
+	if is_player_projectile:
+		return
+	_time_slow_mult = clampf(speed_mult, 0.15, 1.0)
+	_time_slow_timer = maxf(_time_slow_timer, duration)
+
+
+func _ready() -> void:
+	_pierce_left = pierce
+	_bounces_left = bounces
+	monitoring = true
+	monitorable = true
+
+	if is_player_projectile:
+		collision_layer = V2Constants.LAYER_PLAYER_PROJ
+		collision_mask = V2Constants.LAYER_WORLD | V2Constants.LAYER_ENEMY
+		add_to_group(V2Constants.GROUP_PLAYER_PROJ)
+	else:
+		collision_layer = V2Constants.LAYER_ENEMY_PROJ
+		collision_mask = V2Constants.LAYER_WORLD | V2Constants.LAYER_PLAYER
+		add_to_group(V2Constants.GROUP_ENEMY_PROJ)
+
+	_build_collision_and_visuals()
+	body_entered.connect(_on_body_entered)
+	area_entered.connect(_on_area_entered)
+	_orient_to_direction()
+
+
 func _build_collision_and_visuals() -> void:
 	var shape := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
@@ -144,7 +157,6 @@ func _build_collision_and_visuals() -> void:
 
 	_mesh = MeshInstance3D.new()
 	if not is_player_projectile:
-		# Luminous layered abyssal orb: bright incandescent core + Fresnel energy shell + billboarded radial halo
 		var core_sphere := SphereMesh.new()
 		core_sphere.radius = 0.125 * proj_scale
 		core_sphere.height = 0.25 * proj_scale
@@ -199,10 +211,10 @@ func _build_collision_and_visuals() -> void:
 			torus.ring_segments = 8
 			_mesh.mesh = torus
 			_mesh.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-		elif explosive_radius > 0.0:
+		elif explosive_radius > 0.0 or source_weapon_id == "grimorio_eco":
 			var orb := SphereMesh.new()
-			orb.radius = 0.22 * proj_scale
-			orb.height = 0.44 * proj_scale
+			orb.radius = 0.20 * proj_scale
+			orb.height = 0.40 * proj_scale
 			_mesh.mesh = orb
 		else:
 			var cap := CapsuleMesh.new()
@@ -236,7 +248,14 @@ func _orient_to_direction() -> void:
 func _physics_process(delta: float) -> void:
 	if not _alive:
 		return
-	_age += delta
+
+	if _time_slow_timer > 0.0:
+		_time_slow_timer = maxf(0.0, _time_slow_timer - delta)
+		if _time_slow_timer <= 0.0:
+			_time_slow_mult = 1.0
+
+	var eff_delta: float = delta * _time_slow_mult
+	_age += eff_delta
 	if _age >= lifetime:
 		if explosive_radius > 0.0:
 			_trigger_explosion()
@@ -244,13 +263,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if homing > 0.0:
-		_apply_homing(delta)
+		_apply_homing(eff_delta)
 
-	var step: Vector3 = direction * speed * delta
+	var step: Vector3 = direction * speed * eff_delta
 	var cur_pos: Vector3 = global_position
 	var next_pos: Vector3 = cur_pos + step
 
-	# Raycast against world walls to prevent tunneling and support crisp echo bounces
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(cur_pos, next_pos)
 	q.collision_mask = V2Constants.LAYER_WORLD
@@ -286,7 +304,7 @@ func _physics_process(delta: float) -> void:
 
 	global_position = next_pos
 	if is_void_crescent and _mesh != null:
-		_mesh.rotate_x(delta * 14.0)
+		_mesh.rotate_x(eff_delta * 14.0)
 
 	_trail_timer += delta
 	if _trail_timer >= 0.055:
@@ -315,7 +333,7 @@ func _find_homing_target() -> Node3D:
 	if tree == null:
 		return null
 	var best: Node3D = null
-	var best_sq: float = 12.0 * 12.0
+	var best_sq: float = 13.0 * 13.0
 	if is_player_projectile:
 		for n: Node in tree.get_nodes_in_group(V2Constants.GROUP_ENEMIES):
 			if n is Node3D and is_instance_valid(n):
@@ -353,13 +371,18 @@ func _on_body_entered(body: Node3D) -> void:
 		if body.is_in_group(V2Constants.GROUP_PLAYER) or body.is_in_group(V2Constants.GROUP_COMPANION):
 			return
 		if body.is_in_group(V2Constants.GROUP_DAMAGEABLE) or body.has_method("take_damage"):
-			if body.is_in_group(V2Constants.GROUP_PLAYER):
-				return
 			_hit_ids.append(body_id)
+			var eff_dmg: float = damage
+			if burn_dps > 0.0 and body.is_in_group("explosive_barrel"):
+				eff_dmg = 999.0  # Balas de Brasa detonate barrels instantaneously!
 			if body.has_method("take_damage"):
-				body.call("take_damage", damage, direction, knockback, is_crit)
+				body.call("take_damage", eff_dmg, direction, knockback, is_crit)
 			if slow_on_hit > 0.0 and body.has_method("apply_slow"):
 				body.call("apply_slow", slow_on_hit, 1.5)
+			if burn_dps > 0.0 and body.has_method("apply_burn"):
+				body.call("apply_burn", burn_dps, 3.0)
+			if chain_count > 0 and body.is_in_group(V2Constants.GROUP_ENEMIES):
+				_trigger_chain_lightning(body)
 			HitFlashFX.spawn_impact_sparks(self, global_position, proj_color, 7, 0.65)
 			impacted.emit(global_position, body)
 			if explosive_radius > 0.0:
@@ -373,6 +396,7 @@ func _on_body_entered(body: Node3D) -> void:
 		if body.is_in_group(V2Constants.GROUP_ENEMIES) or body.is_in_group(V2Constants.GROUP_BOSS):
 			return
 		if body.is_in_group(V2Constants.GROUP_PLAYER):
+			# Allow player to jump cleanly over low shots if high enough, else take hit
 			_hit_ids.append(body_id)
 			if body.has_method("take_damage"):
 				body.call("take_damage", maxi(1, int(round(damage))), global_position)
@@ -381,7 +405,6 @@ func _on_body_entered(body: Node3D) -> void:
 			despawn()
 			return
 
-	# Fallback wall hit if a StaticBody3D wasn't caught by ray
 	if _bounces_left > 0:
 		_bounces_left -= 1
 		direction = -direction
@@ -393,6 +416,39 @@ func _on_body_entered(body: Node3D) -> void:
 		despawn()
 
 
+func _trigger_chain_lightning(first_target: Node3D) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	var visited: Array[int] = [first_target.get_instance_id()]
+	var current: Node3D = first_target
+	var jumps: int = chain_count
+	var jump_dmg: float = damage * 0.72
+	V2Constants.play_sfx(self, "sfx_crystal_chain")
+
+	while jumps > 0:
+		var best: Node3D = null
+		var best_sq: float = 8.0 * 8.0
+		for n: Node in tree.get_nodes_in_group(V2Constants.GROUP_ENEMIES):
+			if n is Node3D and is_instance_valid(n):
+				var nd: Node3D = n as Node3D
+				if visited.has(nd.get_instance_id()):
+					continue
+				var dsq: float = current.global_position.distance_squared_to(nd.global_position)
+				if dsq < best_sq:
+					best_sq = dsq
+					best = nd
+		if best == null:
+			break
+		visited.append(best.get_instance_id())
+		HitFlashFX.spawn_lightning_arc(self, current.global_position + Vector3(0.0, 0.9, 0.0), best.global_position + Vector3(0.0, 0.9, 0.0), V2Constants.COLOR_LIGHTNING_CYAN, 0.22)
+		if best.has_method("take_damage"):
+			best.call("take_damage", jump_dmg, (best.global_position - current.global_position).normalized(), 2.5, is_crit)
+		current = best
+		jump_dmg *= 0.85
+		jumps -= 1
+
+
 func _trigger_explosion(play_fx: bool = true) -> void:
 	if explosive_radius <= 0.0:
 		return
@@ -402,13 +458,13 @@ func _trigger_explosion(play_fx: bool = true) -> void:
 	HitFlashFX.spawn_shockwave_ring(self, global_position, 0.25, explosive_radius, proj_color, 0.34, 0.12)
 	HitFlashFX.spawn_burst_particles(self, global_position, proj_color, 12, 4.8)
 	if play_fx:
-		V2Constants.add_camera_trauma(self, 0.26)
+		V2Constants.add_camera_trauma(self, 0.24)
 	var radius_sq: float = explosive_radius * explosive_radius
 	if is_player_projectile:
-		for n: Node in tree.get_nodes_in_group(V2Constants.GROUP_ENEMIES):
+		for n: Node in tree.get_nodes_in_group(V2Constants.GROUP_DAMAGEABLE):
 			if n is Node3D and is_instance_valid(n):
 				var nd: Node3D = n as Node3D
-				if _hit_ids.has(nd.get_instance_id()):
+				if nd.is_in_group(V2Constants.GROUP_PLAYER) or _hit_ids.has(nd.get_instance_id()):
 					continue
 				if global_position.distance_squared_to(nd.global_position) <= radius_sq:
 					var push_dir: Vector3 = (nd.global_position - global_position)
